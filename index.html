@@ -156,12 +156,20 @@
     <div class="hud-objective" id="levelObjective">
       <div class="obj-title-row">
         <span class="loc-dot"></span>
-        <span class="obj-title" id="objLevelTitle">LEVEL I · MERIDIAN GATE</span>
+        <span class="obj-title" id="objLevelTitle">LEVEL I · MERIDIAN CROSS</span>
         <div class="lvl-switcher" role="group" aria-label="Select Level">
           <button class="lvl-pill active" type="button" data-level="1">I</button>
           <button class="lvl-pill" type="button" data-level="2">II</button>
           <button class="lvl-pill" type="button" data-level="3">III</button>
           <button class="lvl-pill master-pill" type="button" data-level="4" title="Grand Convergence Master Challenge (24 Targets)">★</button>
+        </div>
+        <div class="countdown-widget" id="countdownWidget" title="Portal Window Remaining">
+          <svg class="cd-ring" viewBox="0 0 36 36" aria-hidden="true">
+            <circle class="cd-track" cx="18" cy="18" r="15"></circle>
+            <circle class="cd-fill" id="countdownRingFill" cx="18" cy="18" r="15"></circle>
+          </svg>
+          <span class="cd-text" id="countdownText">01:00</span>
+          <span class="cd-bonus" id="countdownBonus"></span>
         </div>
         <span class="obj-pct" id="objPct">0%</span>
       </div>
@@ -417,10 +425,10 @@
       <div class="complete-card failure-card">
         <div class="complete-badge failure-badge">
           <span class="pulse-dot danger"></span>
-          <span>CRITICAL OVERPRESSURE</span>
+          <span id="failBadgeText">CRITICAL OVERPRESSURE</span>
         </div>
-        <h2 class="complete-title failure-title">Chamber Ruptured</h2>
-        <p class="complete-desc">
+        <h2 class="complete-title failure-title" id="failTitle">Chamber Ruptured</h2>
+        <p class="complete-desc" id="failDesc">
           Central pressure remained in the Critical Zone too long, destabilizing the star-wheel housing. Vent or drain ballast early to stay in Safe pressure.
         </p>
         <div class="complete-stats">

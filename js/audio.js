@@ -498,6 +498,56 @@
       osc.start(now);
       osc.stop(now + 0.3);
     }
+
+    playCountdownTick(urgent = false) {
+      if (!this.enabled || this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = urgent ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(urgent ? 980 : 660, now);
+      osc.frequency.exponentialRampToValueAtTime(urgent ? 720 : 520, now + 0.08);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(urgent ? 0.11 : 0.06, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.12);
+
+      if (urgent) {
+        const osc2 = this.ctx.createOscillator();
+        const g2 = this.ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(1320, now + 0.11);
+        g2.gain.setValueAtTime(0.0001, now + 0.11);
+        g2.gain.linearRampToValueAtTime(0.065, now + 0.118);
+        g2.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
+        osc2.connect(g2);
+        g2.connect(this.masterGain);
+        osc2.start(now + 0.11);
+        osc2.stop(now + 0.22);
+      }
+    }
+
+    playTimeBonus() {
+      if (!this.enabled || this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      [587.33, 880, 1174.66].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = 'sine';
+        const t = now + idx * 0.055;
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.075, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(t);
+        osc.stop(t + 0.48);
+      });
+    }
   }
 
   ns.AbyssalAudio = AbyssalAudio;

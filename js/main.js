@@ -42,8 +42,14 @@
       this.toastTimer = null;
       this.completeTimer = null;
       this.failTimer = null;
+      this.bonusTimer = null;
       this.shakeTime = 0;
       this.levelStartTime = 0;
+      // Countdown-based portal activation timer
+      this.timeLimit = 60;
+      this.timeRemaining = 60;
+      this.lastTickSec = 60;
+      this.failureReason = 'pressure'; // 'pressure' | 'timeout'
       this.tutorialSeen = false;
       this.keys = new Set();
 
@@ -88,6 +94,13 @@
         objPct: document.getElementById('objPct'),
         objLevelTitle: document.getElementById('objLevelTitle'),
         objSeqDots: document.getElementById('objSeqDots'),
+        countdownWidget: document.getElementById('countdownWidget'),
+        countdownRingFill: document.getElementById('countdownRingFill'),
+        countdownText: document.getElementById('countdownText'),
+        countdownBonus: document.getElementById('countdownBonus'),
+        failBadgeText: document.getElementById('failBadgeText'),
+        failTitle: document.getElementById('failTitle'),
+        failDesc: document.getElementById('failDesc'),
         objProgressFill: document.getElementById('objProgressFill'),
         chipAlpha: document.getElementById('chipAlpha'),
         chipAlphaName: document.getElementById('chipAlphaName'),
@@ -537,6 +550,7 @@
       this.prevWaveZone = 'clear';
       if (this.depthWaves) this.depthWaves.reset();
       if (this.hazards) this.hazards.resetForLevel(initialLevel - 1);
+      this._resetCountdown(initialLevel);
       this.planisphere.loadLevel(initialLevel);
       if (this.els.levelButtons) {
         this.els.levelButtons.forEach((b) => b.classList.toggle('active', Number(b.dataset.level) === initialLevel));
@@ -626,6 +640,50 @@
       this.showToast('Planisphere Centered');
     }
 
+    _resetCountdown(levelNum) {
+      const limits = { 1: 60, 2: 95, 3: 125, 4: 180 };
+      this.timeLimit = limits[levelNum] || 60;
+      this.timeRemaining = this.timeLimit;
+      this.lastTickSec = Math.ceil(this.timeRemaining);
+      this.failureReason = 'pressure';
+      this._updateCountdownUI();
+    }
+
+    _updateCountdownUI() {
+      const rem = Math.max(0, this.timeRemaining);
+      const mins = String(Math.floor(rem / 60)).padStart(2, '0');
+      const secs = String(Math.ceil(rem % 60 === 0 && rem > 0 ? 0 : rem % 60)).padStart(2, '0');
+      if (this.els.countdownText) {
+        const totalSec = Math.ceil(rem);
+        const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+        const ss = String(totalSec % 60).padStart(2, '0');
+        this.els.countdownText.textContent = `${mm}:${ss}`;
+      }
+      if (this.els.countdownRingFill) {
+        const circ = 94.25; // 2 * pi * 15
+        const ratio = Math.max(0, Math.min(1, rem / Math.max(1, this.timeLimit)));
+        this.els.countdownRingFill.style.strokeDashoffset = String(circ * (1 - ratio));
+      }
+      if (this.els.countdownWidget) {
+        const pct = rem / Math.max(1, this.timeLimit);
+        const urgent = rem <= 10 && rem > 0;
+        const caution = !urgent && (rem <= 20 || pct <= 0.35);
+        this.els.countdownWidget.classList.toggle('urgent', urgent);
+        this.els.countdownWidget.classList.toggle('caution', caution);
+      }
+      void mins; void secs;
+    }
+
+    _showTimeBonus(sec) {
+      if (!this.els.countdownBonus) return;
+      this.els.countdownBonus.textContent = `+${sec}s`;
+      this.els.countdownBonus.classList.add('show');
+      clearTimeout(this.bonusTimer);
+      this.bonusTimer = setTimeout(() => {
+        if (this.els.countdownBonus) this.els.countdownBonus.classList.remove('show');
+      }, 1250);
+    }
+
     selectLevel(levelNum) {
       clearTimeout(this.completeTimer);
       clearTimeout(this.failTimer);
@@ -637,6 +695,7 @@
       this.prevWaveZone = 'clear';
       if (this.depthWaves) this.depthWaves.reset();
       if (this.hazards) this.hazards.resetForLevel(levelNum - 1);
+      this._resetCountdown(levelNum);
       this.hideLevelComplete();
       this.hideChallengeFailed();
       this.planisphere.loadLevel(levelNum);
@@ -689,6 +748,14 @@
       const pz = this.planisphere.getPuzzleStatus();
       const pi = this.planisphere.getPressureInfo();
       const locked = this.planisphere.completedConstellations.reduce((s, arr) => s + arr.length, 0);
+      const isTimeout = this.failureReason === 'timeout';
+      if (this.els.failBadgeText) this.els.failBadgeText.textContent = isTimeout ? 'PORTAL WINDOW CLOSED' : 'CRITICAL OVERPRESSURE';
+      if (this.els.failTitle) this.els.failTitle.textContent = isTimeout ? 'Countdown Expired' : 'Chamber Ruptured';
+      if (this.els.failDesc) {
+        this.els.failDesc.textContent = isTimeout
+          ? 'The sky portal alignment window closed before all constellations locked. Keep pressure safe and try again.'
+          : 'Central pressure remained in the Critical Zone too long, destabilizing the star-wheel housing. Vent or drain ballast early to stay in Safe pressure.';
+      }
       if (this.els.failLevel) this.els.failLevel.textContent = `LEVEL ${pz.levelRoman}`;
       if (this.els.failTargets) this.els.failTargets.textContent = `${locked} / ${pz.totalSteps * 4}`;
       if (this.els.failPeak) this.els.failPeak.textContent = `${pi.peakPct}%`;
@@ -922,7 +989,37 @@
       const pState = this.planisphere.update(dt, this.time, this.mode === 'playing', this.pointer, this.particles);
       this.particles.update(dt, this.time, this.pointer, this.env.getVentPositions());
 
+      // Live countdown timer ticks while active (pressure management stays active!)
+      if (this.mode === 'playing' && !this.planisphere.puzzleSolved && !this.planisphere.failed) {
+        this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+        const curSec = Math.ceil(this.timeRemaining);
+        if (curSec < this.lastTickSec) {
+          this.lastTickSec = curSec;
+          if (curSec <= 10 && curSec > 0) {
+            this.audio.playCountdownTick(curSec <= 5);
+          }
+          if (curSec === 10) {
+            this.showToast('⚠ 10 Seconds Remaining · Lock Constellations!');
+          }
+        }
+        if (this.timeRemaining <= 0) {
+          this.failureReason = 'timeout';
+          this.planisphere.triggerFailure();
+          this.keys.clear();
+          this.shakeTime = 1.1;
+          this.audio.playChamberFailure();
+          this.planisphere.triggerVent(this.particles);
+          this.showToast('⚠ Portal Window Closed · Time Expired!');
+          clearTimeout(this.failTimer);
+          this.failTimer = setTimeout(() => {
+            if (this.mode === 'playing' && this.planisphere.failed) this.showChallengeFailed();
+          }, 950);
+        }
+        this._updateCountdownUI();
+      }
+
       if (pState.justFailed && this.mode === 'playing') {
+        this.failureReason = 'pressure';
         this.keys.clear();
         this.shakeTime = 1.15;
         this.audio.playChamberFailure();
@@ -967,10 +1064,15 @@
 
       if (pState.advancedStep && this.mode === 'playing') {
         const pzNext = this.planisphere.getPuzzleStatus();
+        const bonus = this.planisphere.levelIndex === 3 ? 18 : 15;
+        this.timeRemaining = Math.min(this.timeLimit, this.timeRemaining + bonus);
+        this.lastTickSec = Math.ceil(this.timeRemaining);
+        this._showTimeBonus(bonus);
+        this.audio.playTimeBonus();
         this.audio.playAlignmentChime();
         this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
         this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy - 20, 18, 70, 1.3);
-        this.showToast(`Step ${pzNext.stepIndex + 1}/${pzNext.totalSteps} · Align α/β/γ/δ targets`);
+        this.showToast(`Step ${pzNext.stepIndex + 1}/${pzNext.totalSteps} (+${bonus}s) · Align α/β/γ/δ targets`);
       }
 
       if (pState.justSolved) {
