@@ -80,8 +80,9 @@
         return this.waves;
       }
 
-      const maxConcurrent = levelIndex >= 2 ? 2 : 1;
-      const interval = levelIndex === 0 ? 7.6 : levelIndex === 1 ? 6.2 : 5.2;
+      // Escalate simultaneous crushing depth gradients on higher chambers (up to 3 active in Sanctum!)
+      const maxConcurrent = levelIndex >= 5 ? 3 : levelIndex >= 2 ? 2 : 1;
+      const interval = levelIndex === 0 ? 7.6 : levelIndex === 1 ? 6.2 : levelIndex === 2 ? 4.8 : levelIndex === 3 ? 4.4 : levelIndex === 4 ? 4.0 : 3.5;
 
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0 && this.waves.length < maxConcurrent) {

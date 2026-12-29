@@ -337,6 +337,8 @@
       this.pressureDisplay = 0.44;
       this.pressureVel = 0;
       this.pressureSurge = 0;
+      this.pressureFluctuation = 0; // live fast tectonic pressure oscillation
+      this.pressureTrend = 0; // +1 rising, -1 falling, 0 steady
       this.pressureZone = 'safe';
       this.waveExposure = 0; // 0..1 active crushing depth gradient compression on planisphere
       this.instability = 0;
@@ -729,6 +731,8 @@
         atm: Math.round(280 + p * 360),
         zone,
         driver: this.pressureDriver,
+        trend: this.pressureTrend,
+        fluctuation: this.pressureFluctuation,
         instability: this.instability,
         overload: this.overloadProgress,
         failed: this.failed,
@@ -1107,22 +1111,33 @@
       const imbalanceStress = imbalance > 0.18 ? (imbalance - 0.18) * 0.35 : 0;
       const trimNorm = Math.max(0, Math.min(1, (this.ballastLevel - 0.1) / 0.85));
       const basePressure = 0.16 + Math.pow(trimNorm, 1.35) * 0.82;
+      // Advanced dynamic pressure fluctuation wave (stronger & faster on Levels III, ★, Ω, and ✦ Sanctum!)
+      const fluctAmp = this.levelIndex <= 1 ? 0 : this.levelIndex === 2 ? 0.045 : this.levelIndex === 3 ? 0.07 : this.levelIndex === 4 ? 0.095 : 0.12;
+      const fluctFreq = 0.85 + this.levelIndex * 0.28;
+      this.pressureFluctuation = (isPlaying && !this.puzzleSolved && fluctAmp > 0)
+        ? (Math.sin(time * fluctFreq) * 0.7 + Math.sin(time * fluctFreq * 2.13 + 1.1) * 0.3) * fluctAmp
+        : 0;
       const wavePressure = !this.puzzleSolved ? this.waveExposure * 0.56 : 0;
       const ventRelief = this.ventTimer > 0 ? -0.26 * Math.min(1, this.ventTimer) : 0;
-      const targetPressure = this.puzzleSolved ? 0.34 : Math.max(0.08, Math.min(0.99, basePressure + this.pressureSurge + imbalanceStress + wavePressure + ventRelief));
+      const targetPressure = this.puzzleSolved ? 0.34 : Math.max(0.08, Math.min(0.99, basePressure + this.pressureSurge + this.pressureFluctuation + imbalanceStress + wavePressure + ventRelief));
       this.pressure = targetPressure;
 
+      const prevDisp = this.pressureDisplay;
       if (this.waveExposure > 0.28 && !this.puzzleSolved) this.pressureDriver = 'wave';
       else if (this.ventTimer > 0.1) this.pressureDriver = 'venting';
       else if (spinActivity > 0.45 && !this.puzzleSolved) this.pressureDriver = 'rotating';
       else if (this.ballastAdjustTimer > 0.05) this.pressureDriver = this.ballastAdjustDir > 0 ? 'ballast-up' : 'ballast-down';
       else if (imbalance > 0.20 && !this.puzzleSolved) this.pressureDriver = 'imbalanced';
+      else if (Math.abs(this.pressureFluctuation) > 0.04) this.pressureDriver = this.pressureFluctuation > 0 ? 'surge-up' : 'surge-down';
       else this.pressureDriver = 'balanced';
 
-      // Smooth damped spring needle
-      const force = (targetPressure - this.pressureDisplay) * 18 - this.pressureVel * 6.2;
+      // Smooth damped spring needle (snappier on advanced fluctuation levels!)
+      const stiffness = 18 + Math.min(10, this.levelIndex * 2);
+      const force = (targetPressure - this.pressureDisplay) * stiffness - this.pressureVel * 6.0;
       this.pressureVel += force * dt;
       this.pressureDisplay = Math.max(0.02, Math.min(1.0, this.pressureDisplay + this.pressureVel * dt));
+      const dP = this.pressureDisplay - prevDisp;
+      this.pressureTrend = Math.abs(dP) > 0.0008 ? Math.sign(dP) : 0;
 
       const prevZone = this.pressureZone;
       this.pressureZone = this.pressureDisplay >= 0.80 ? 'critical' : this.pressureDisplay >= 0.55 ? 'warning' : 'safe';

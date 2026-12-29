@@ -141,6 +141,7 @@
         closeTutorialBtn: document.getElementById('closeTutorialBtn'),
         hullValue: document.getElementById('hullValue'),
         hullBarFill: document.getElementById('hullBarFill'),
+        pressureAlertVignette: document.getElementById('pressureAlertVignette'),
         alphaCtrl: document.querySelector('.ring-control.node-alpha'),
         betaCtrl: document.querySelector('.ring-control.node-beta'),
         gammaCtrl: document.querySelector('.ring-control.node-gamma'),
@@ -781,6 +782,9 @@
       this.hideLevelComplete();
       this.hideChallengeFailed();
       this.hidePressureTutorial();
+      if (this.els.pressureAlertVignette) {
+        this.els.pressureAlertVignette.classList.remove('warning', 'critical');
+      }
       this.mode = 'title';
       this.targetZoom = 0.94;
       this.planisphere.pointerUp();
@@ -1119,9 +1123,18 @@
         if (this.els.ballastBetaTag) this.els.ballastBetaTag.textContent = `β ${Math.round(this.planisphere.ballast[1] * 100)}%`;
         if (this.els.ballastTrimLabel) this.els.ballastTrimLabel.textContent = `${Math.round(this.planisphere.ballastLevel * 100)}%`;
 
-        // Live Central Pressure Gauge telemetry synced with top-left bar
+        // Live Central Pressure Gauge telemetry + rising/falling surge arrow + environmental warning strobe
         const pInfo = this.planisphere.getPressureInfo();
-        if (this.els.pressureValue) this.els.pressureValue.textContent = String(pInfo.atm);
+        const trendArrow = pInfo.trend > 0 ? ' ▲' : pInfo.trend < 0 ? ' ▼' : '';
+        if (this.els.pressureValue) this.els.pressureValue.textContent = `${pInfo.atm}${trendArrow}`;
+        if (this.els.pressureAlertVignette) {
+          this.els.pressureAlertVignette.classList.toggle('warning', !this.planisphere.puzzleSolved && pInfo.zone === 'warning');
+          this.els.pressureAlertVignette.classList.toggle('critical', !this.planisphere.puzzleSolved && (pInfo.zone === 'critical' || this.planisphere.failed));
+        }
+        // Subtle hull tremor when pressure spikes high on advanced chambers
+        if (!this.planisphere.puzzleSolved && pInfo.zone === 'critical' && !this.planisphere.failed) {
+          this.shakeTime = Math.max(this.shakeTime, 0.08);
+        }
         if (this.els.hullValue) {
           this.els.hullValue.textContent = `${pInfo.zone.toUpperCase()} · ${pInfo.pct}%`;
         }
