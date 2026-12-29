@@ -206,6 +206,9 @@
       <button id="centerBtn" class="hud-btn" type="button" title="Re-center Planisphere (0)">
         <span>Center</span>
       </button>
+      <button id="evadeBtn" class="hud-btn evade-btn" type="button" title="Rapid Shift to Safe Zone (F)">
+        <span>Evade</span>
+      </button>
       <button id="tutorialBtn" class="hud-btn icon-only" type="button" title="Pressure System Guide (?)" aria-label="Pressure System Guide">
         <span class="btn-qmark">?</span>
       </button>
@@ -309,13 +312,21 @@
       </div>
     </div>
 
-    <!-- Bottom Right: Contextual Interaction Hints -->
+    <!-- Bottom Right: Quick-Shift Reposition Pad + Contextual Hints -->
     <div class="hud-hints">
-      <div class="hint-row"><kbd>Drag</kbd> / <kbd>Scroll</kbd> Rotate (+Shift Mask)</div>
+      <div class="shift-pad" aria-label="Rapid Reposition Controls">
+        <button class="shift-btn" type="button" data-shift="0,-1" title="Rapid Shift Up">▲</button>
+        <div class="shift-mid">
+          <button class="shift-btn" type="button" data-shift="-1,0" title="Rapid Shift Left">◄</button>
+          <button class="shift-btn center-dot" type="button" data-shift="0,0" title="Center (0)">●</button>
+          <button class="shift-btn" type="button" data-shift="1,0" title="Rapid Shift Right">►</button>
+        </div>
+        <button class="shift-btn" type="button" data-shift="0,1" title="Rapid Shift Down">▼</button>
+      </div>
+      <div class="hint-row"><kbd>F</kbd> Rapid Evade &nbsp;<kbd>Shift+Arrows</kbd> Glide</div>
+      <div class="hint-row"><kbd>Click Abyss</kbd> Reposition &nbsp;<kbd>0</kbd> Center</div>
       <div class="hint-row"><kbd>Q</kbd><kbd>E</kbd> α &nbsp;<kbd>J</kbd><kbd>L</kbd> β &nbsp;<kbd>U</kbd><kbd>O</kbd> γ &nbsp;<kbd>[</kbd><kbd>]</kbd> δ</div>
       <div class="hint-row"><kbd>1-5</kbd> Focus &nbsp;<kbd>←</kbd><kbd>→</kbd> Wheel &nbsp;<kbd>↑</kbd><kbd>↓</kbd> Mask</div>
-      <div class="hint-row"><kbd>Click Abyss</kbd> Reposition &nbsp;<kbd>0</kbd> Center</div>
-      <div class="hint-row"><kbd>Shift+Arrows</kbd> Glide &nbsp;<kbd>V</kbd> Vent &nbsp;<kbd>B</kbd> EQ</div>
     </div>
 
     <!-- Alignment Lock Notification Toast -->

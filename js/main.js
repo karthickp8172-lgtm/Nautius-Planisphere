@@ -32,6 +32,9 @@
       this.parallax = { x: 0, y: 0 };
       this.panOffset = { x: 0, y: 0 };
       this.targetPanOffset = { x: 0, y: 0 };
+      this.dashTimer = 0; // active rapid shift burst timer
+      this.dashCooldown = 0;
+      this.ghostTrail = []; // fading afterimages during rapid shifts
       this.prevWaveZone = 'clear';
 
       this.depth = 4218;
@@ -72,6 +75,8 @@
         sonarBtn: document.getElementById('sonarBtn'),
         ventBtn: document.getElementById('ventBtn'),
         centerBtn: document.getElementById('centerBtn'),
+        evadeBtn: document.getElementById('evadeBtn'),
+        shiftButtons: document.querySelectorAll('.shift-btn'),
         waveStatusPill: document.getElementById('waveStatusPill'),
         audioToggleBtn: document.getElementById('audioToggleBtn'),
         menuBtn: document.getElementById('menuBtn'),
@@ -204,6 +209,18 @@
       this.els.ventBtn.addEventListener('click', () => this.triggerVent());
       if (this.els.centerBtn) {
         this.els.centerBtn.addEventListener('click', () => this.centerPlanisphere());
+      }
+      if (this.els.evadeBtn) {
+        this.els.evadeBtn.addEventListener('click', () => this.rapidEvadeToSafe());
+      }
+      if (this.els.shiftButtons) {
+        this.els.shiftButtons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const [dx, dy] = btn.dataset.shift.split(',').map(Number);
+            if (dx === 0 && dy === 0) this.centerPlanisphere();
+            else this.rapidShiftBy(dx, dy);
+          });
+        });
       }
 
       if (this.els.clutchToggleBtn) {
@@ -427,6 +444,8 @@
           this.triggerVent();
         } else if (k === '0') {
           this.centerPlanisphere();
+        } else if (k === 'f') {
+          this.rapidEvadeToSafe();
         } else if (k === 'b') {
           this.equalizeChambers();
         } else if (k === 'c') {
@@ -554,9 +573,39 @@
       const baseCx = this.width * 0.5;
       const baseCy = this.height * 0.465;
       const maxX = Math.max(90, this.width * 0.30);
-      const maxY = Math.max(60, this.height * 0.21);
+      const maxY = Math.max(70, this.height * 0.26);
       this.targetPanOffset.x = Math.max(-maxX, Math.min(maxX, screenX - baseCx));
       this.targetPanOffset.y = Math.max(-maxY, Math.min(maxY, screenY - baseCy));
+    }
+
+    rapidShiftBy(dirX, dirY) {
+      if (this.mode !== 'playing' || this.planisphere.failed) return;
+      const maxX = Math.max(90, this.width * 0.30);
+      const maxY = Math.max(70, this.height * 0.26);
+      const stepX = maxX * 0.72;
+      const stepY = maxY * 0.78;
+      this.targetPanOffset.x = Math.max(-maxX, Math.min(maxX, this.targetPanOffset.x + dirX * stepX));
+      this.targetPanOffset.y = Math.max(-maxY, Math.min(maxY, this.targetPanOffset.y + dirY * stepY));
+      this.dashTimer = 0.42;
+      this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy, 16, 48, 1.35);
+      this.audio.playThrusterDash();
+    }
+
+    rapidEvadeToSafe() {
+      if (this.mode !== 'playing' || this.planisphere.failed) return;
+      if (this.dashCooldown > 0) {
+        this.showToast(`Thrusters recharging (${this.dashCooldown.toFixed(1)}s)`);
+        return;
+      }
+      const safe = this.depthWaves.getSafePosition(this.planisphere.cx, this.planisphere.cy);
+      this.setPlanisphereTarget(safe.x, safe.y);
+      this.dashTimer = 0.55;
+      this.dashCooldown = 1.4;
+      this.planisphere.pressureSurge = Math.max(0, this.planisphere.pressureSurge - 0.14);
+      this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy, 24, 58, 1.5);
+      this.particles.triggerSonarWave(safe.x, safe.y, 180);
+      this.audio.playThrusterDash();
+      this.showToast('Rapid Shift · Evading to Safe Corridor');
     }
 
     centerPlanisphere() {
@@ -714,9 +763,30 @@
 
       this.zoom += (this.targetZoom - this.zoom) * Math.min(1, dt * 2.4);
 
-      // Smooth glide interpolation toward repositioned target coordinate
-      this.panOffset.x += (this.targetPanOffset.x - this.panOffset.x) * Math.min(1, dt * 4.5);
-      this.panOffset.y += (this.targetPanOffset.y - this.panOffset.y) * Math.min(1, dt * 4.5);
+      // Smooth rapid dash interpolation + cooldown + afterimage ghost trail
+      this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+      if (this.els.evadeBtn) {
+        this.els.evadeBtn.classList.toggle('cooling', this.dashCooldown > 0);
+      }
+
+      const glideRate = this.dashTimer > 0 ? 11.5 : 4.8;
+      const prevCx = this.planisphere.cx;
+      const prevCy = this.planisphere.cy;
+      this.panOffset.x += (this.targetPanOffset.x - this.panOffset.x) * Math.min(1, dt * glideRate);
+      this.panOffset.y += (this.targetPanOffset.y - this.panOffset.y) * Math.min(1, dt * glideRate);
+
+      if (this.dashTimer > 0) {
+        this.dashTimer = Math.max(0, this.dashTimer - dt);
+        this.ghostTrail.push({ x: prevCx, y: prevCy, r: this.planisphere.hubRadius * 1.15, alpha: 0.42 });
+        if (this.ghostTrail.length > 10) this.ghostTrail.shift();
+        if (Math.random() < 0.75) {
+          this.particles.spawnBubbleBurst(prevCx, prevCy, 3, 28, 1.1);
+        }
+      }
+      for (let i = this.ghostTrail.length - 1; i >= 0; i--) {
+        this.ghostTrail[i].alpha -= dt * 1.35;
+        if (this.ghostTrail[i].alpha <= 0) this.ghostTrail.splice(i, 1);
+      }
 
       // Position four-node planisphere centered + smooth player pan offset
       const ballastOffset = (this.planisphere.ballastLevel - 0.5) * 18;
@@ -964,6 +1034,21 @@
       // ACTIVE CRUSHING DEPTH GRADIENTS sweeping across different sections of the screen
       if (this.mode === 'playing') {
         this.depthWaves.draw(ctx, this.time);
+      }
+
+      // Afterimage ghost trail during rapid thruster repositioning
+      if (this.mode === 'playing' && this.ghostTrail.length > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < this.ghostTrail.length; i++) {
+          const g = this.ghostTrail[i];
+          ctx.strokeStyle = `rgba(72, 245, 224, ${g.alpha * 0.55})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(g.x, g.y, g.r * (0.9 + (1 - g.alpha) * 0.35), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
 
       // HERO CENTERPIECE: Four-Node Star-Wheel Planisphere & Central Pressure Hub

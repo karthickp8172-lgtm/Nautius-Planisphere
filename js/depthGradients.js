@@ -286,13 +286,149 @@
       ctx.restore();
     }
 
-    // Highlight endangered nodes & central hub with pulsing compression warning arcs
+    // Compute the safest unobstructed coordinate away from all active crushing waves
+    getSafePosition(currentCx, currentCy) {
+      const W = this.width;
+      const H = this.height;
+      const baseCx = W * 0.5;
+      const baseCy = H * 0.465;
+      const maxX = Math.max(90, W * 0.30);
+      const maxY = Math.max(70, H * 0.26);
+
+      const candidates = [
+        { x: baseCx - maxX, y: baseCy },
+        { x: baseCx + maxX, y: baseCy },
+        { x: baseCx, y: baseCy - maxY },
+        { x: baseCx, y: baseCy + maxY },
+        { x: baseCx - maxX * 0.78, y: baseCy - maxY * 0.78 },
+        { x: baseCx + maxX * 0.78, y: baseCy - maxY * 0.78 },
+        { x: baseCx - maxX * 0.78, y: baseCy + maxY * 0.78 },
+        { x: baseCx + maxX * 0.78, y: baseCy + maxY * 0.78 },
+        { x: baseCx, y: baseCy }
+      ];
+
+      let best = candidates[candidates.length - 1];
+      let bestScore = -1;
+
+      candidates.forEach((pt) => {
+        let minClearance = 9999;
+        for (let i = 0; i < this.waves.length; i++) {
+          const w = this.waves[i];
+          const coord = w.horizontal ? pt.x : pt.y;
+      // Project slightly ahead so safe spots escape incoming wave travel path
+          const futurePos = w.pos + w.dir * w.speed * 1.4;
+          const distNow = Math.abs(coord - w.pos);
+          const distFuture = Math.abs(coord - futurePos);
+          minClearance = Math.min(minClearance, Math.min(distNow, distFuture) * 0.8 + distFuture * 0.2);
+        }
+        // Slight preference for shorter rapid dash distance on ties
+        const distPenalty = Math.hypot(pt.x - currentCx, pt.y - currentCy) * 0.025;
+        const score = minClearance - distPenalty;
+        if (score > bestScore) {
+          bestScore = score;
+          best = pt;
+        }
+      });
+
+      return best;
+    }
+
+    // Highlight endangered nodes & central hub with pulsing compression warning arcs + edge threat telegraphs
     drawExposureWarnings(ctx, planisphere, time) {
-      const exp = this.lastExposure;
-      if (!exp || exp.zone === 'clear') return;
+      const W = this.width;
+      const H = this.height;
       const pos = planisphere.getNodePositions();
+      const exp = this.lastExposure;
       const pulse = 0.65 + 0.35 * Math.sin(time * 10);
 
+      // 1. Incoming edge warning strips & pulsing directional chevrons for every active/telegraphing wave
+      for (let i = 0; i < this.waves.length; i++) {
+        const w = this.waves[i];
+        const edgeAlpha = Math.min(0.95, w.alpha * (w.telegraph > 0 ? 1.15 : 0.85)) * pulse;
+        ctx.save();
+        if (w.horizontal) {
+          const ex = w.dir > 0 ? 8 : W - 8;
+          const stripX = w.dir > 0 ? 0 : W - 18;
+          const sg = ctx.createLinearGradient(stripX, 0, stripX + (w.dir > 0 ? 18 : -18), 0);
+          sg.addColorStop(0, `rgba(255, 78, 86, ${0.58 * edgeAlpha})`);
+          sg.addColorStop(1, 'rgba(255, 78, 86, 0)');
+          ctx.fillStyle = sg;
+          ctx.fillRect(stripX, 0, 18, H);
+
+          // Animated chevron markers pointing in wave travel direction
+          ctx.strokeStyle = `rgba(255, 168, 172, ${edgeAlpha})`;
+          ctx.lineWidth = 2.2;
+          for (let y = 140; y < H - 140; y += 110) {
+            const ox = Math.sin(time * 8 + y * 0.02) * 4 * w.dir;
+            ctx.beginPath();
+            ctx.moveTo(ex - 6 * w.dir + ox, y - 9);
+            ctx.lineTo(ex + 5 * w.dir + ox, y);
+            ctx.lineTo(ex - 6 * w.dir + ox, y + 9);
+            ctx.stroke();
+          }
+        } else {
+          const ey = w.dir > 0 ? 8 : H - 8;
+          const stripY = w.dir > 0 ? 0 : H - 18;
+          const sg = ctx.createLinearGradient(0, stripY, 0, stripY + (w.dir > 0 ? 18 : -18));
+          sg.addColorStop(0, `rgba(255, 78, 86, ${0.58 * edgeAlpha})`);
+          sg.addColorStop(1, 'rgba(255, 78, 86, 0)');
+          ctx.fillStyle = sg;
+          ctx.fillRect(0, stripY, W, 18);
+
+          ctx.strokeStyle = `rgba(255, 168, 172, ${edgeAlpha})`;
+          ctx.lineWidth = 2.2;
+          for (let x = 220; x < W - 220; x += 160) {
+            const oy = Math.sin(time * 8 + x * 0.02) * 4 * w.dir;
+            ctx.beginPath();
+            ctx.moveTo(x - 9, ey - 6 * w.dir + oy);
+            ctx.lineTo(x, ey + 5 * w.dir + oy);
+            ctx.lineTo(x + 9, ey - 6 * w.dir + oy);
+            ctx.stroke();
+          }
+        }
+
+        // Hub-mounted directional threat arrow pointing toward the wave center
+        const ang = Math.atan2((w.horizontal ? pos.hub.y : w.pos) - pos.hub.y, (w.horizontal ? w.pos : pos.hub.x) - pos.hub.x);
+        const rr = pos.hub.r * 1.32;
+        const ax = pos.hub.x + Math.cos(ang) * rr;
+        const ay = pos.hub.y + Math.sin(ang) * rr;
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(ang);
+        ctx.fillStyle = `rgba(255, 92, 96, ${0.85 * pulse})`;
+        ctx.beginPath();
+        ctx.moveTo(7, 0);
+        ctx.lineTo(-4, -4.5);
+        ctx.lineTo(-4, 4.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        ctx.restore();
+      }
+
+      // 2. When a wave threatens the planisphere, softly pulse a Safe Zone beacon target!
+      if (this.waves.length > 0 && exp && exp.zone !== 'clear') {
+        const safe = this.getSafePosition(pos.hub.x, pos.hub.y);
+        if (Math.hypot(safe.x - pos.hub.x, safe.y - pos.hub.y) > 48) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(72, 245, 200, ${0.42 + 0.25 * Math.sin(time * 6)})`;
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([8, 8]);
+          ctx.beginPath();
+          ctx.arc(safe.x, safe.y, 26 + Math.sin(time * 5) * 4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(130, 255, 224, 0.85)';
+          ctx.font = '700 8.5px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('SAFE ZONE [F]', safe.x, safe.y - 36);
+          ctx.restore();
+        }
+      }
+
+      // 3. Per-node & hub compression warning rings
+      if (!exp || exp.zone === 'clear') return;
       ctx.save();
       if (exp.hubHit) {
         ctx.strokeStyle = `rgba(255, 78, 86, ${0.85 * pulse})`;
