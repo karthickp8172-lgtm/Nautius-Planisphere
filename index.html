@@ -163,6 +163,7 @@
           <button class="lvl-pill" type="button" data-level="3">III</button>
           <button class="lvl-pill master-pill" type="button" data-level="4" title="Grand Convergence Master Challenge (24 Targets)">★</button>
           <button class="lvl-pill omega-pill" type="button" data-level="5" title="Omega Protocol: Advanced Phase-Shifting Puzzle (16 Targets)">Ω</button>
+          <button class="lvl-pill sanctum-pill" type="button" data-level="6" title="Final Chamber: Ancient Nautilus Sanctum (5-Node Planisphere)">✦</button>
         </div>
         <div class="countdown-widget" id="countdownWidget" title="Portal Window Remaining">
           <svg class="cd-ring" viewBox="0 0 36 36" aria-hidden="true">
@@ -192,6 +193,9 @@
         </span>
         <span class="obj-chip delta" id="chipDelta">
           <span class="chip-mark" id="chipDeltaMark">❖</span> <span id="chipDeltaName">CENTAURUS</span> · δ
+        </span>
+        <span class="obj-chip epsilon" id="chipEpsilon" style="display:none;">
+          <span class="chip-mark" id="chipEpsilonMark">✧</span> <span id="chipEpsilonName">NAUTILUS</span> · ε
         </span>
       </div>
       <div class="obj-progress-track">
@@ -279,6 +283,11 @@
             <button class="nudge-btn" type="button" data-target="node" data-node="3" data-dir="-1" title="Rotate Node δ CCW ([)">‹</button>
             <span class="ring-tag">δ</span>
             <button class="nudge-btn" type="button" data-target="node" data-node="3" data-dir="1" title="Rotate Node δ CW (])">›</button>
+          </div>
+          <div class="ring-control node-epsilon" id="epsilonCtrl" style="display:none;">
+            <button class="nudge-btn" type="button" data-target="node" data-node="4" data-dir="-1" title="Rotate Node ε CCW (Y)">‹</button>
+            <span class="ring-tag">ε</span>
+            <button class="nudge-btn" type="button" data-target="node" data-node="4" data-dir="1" title="Rotate Node ε CW (H)">›</button>
           </div>
           <div class="ring-control hub-drive">
             <button class="nudge-btn" type="button" data-target="hub" data-dir="-1" title="Drive Central Hub CCW">‹</button>
@@ -461,6 +470,7 @@
   <script defer src="js/planisphere.js"></script>
   <script defer src="js/depthGradients.js"></script>
   <script defer src="js/hazards.js"></script>
+  <script defer src="js/finalChamber.js"></script>
   <script defer src="js/main.js"></script>
 </body>
 </html>

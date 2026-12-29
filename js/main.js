@@ -60,6 +60,7 @@
       this.planisphere = new ns.FourNodePlanisphere();
       this.depthWaves = new ns.CrushingDepthSystem(this.width, this.height);
       this.hazards = new ns.AbyssalHazards(this.width, this.height);
+      this.finalChamber = new ns.FinalNautilusChamber(this.width, this.height);
 
       this._cacheElements();
       this._handleResize();
@@ -114,6 +115,10 @@
         chipDelta: document.getElementById('chipDelta'),
         chipDeltaName: document.getElementById('chipDeltaName'),
         chipDeltaMark: document.getElementById('chipDeltaMark'),
+        chipEpsilon: document.getElementById('chipEpsilon'),
+        chipEpsilonName: document.getElementById('chipEpsilonName'),
+        chipEpsilonMark: document.getElementById('chipEpsilonMark'),
+        epsilonCtrl: document.getElementById('epsilonCtrl'),
         levelCompleteOverlay: document.getElementById('levelCompleteOverlay'),
         completeBadgeText: document.getElementById('completeBadgeText'),
         completeTitle: document.getElementById('completeTitle'),
@@ -174,6 +179,7 @@
       this.env.rebuild(this.width, this.height);
       if (this.depthWaves) this.depthWaves.resize(this.width, this.height);
       if (this.hazards) this.hazards.resize(this.width, this.height);
+      if (this.finalChamber) this.finalChamber.resize(this.width, this.height);
     }
 
     _syncClutchUI() {
@@ -254,7 +260,7 @@
       }
       if (this.els.nextLevelBtn) {
         this.els.nextLevelBtn.addEventListener('click', () => {
-          const nextNum = Math.min(5, this.planisphere.levelIndex + 2);
+          const nextNum = Math.min(6, this.planisphere.levelIndex + 2);
           this.selectLevel(nextNum);
         });
       }
@@ -641,7 +647,7 @@
     }
 
     _resetCountdown(levelNum) {
-      const limits = { 1: 60, 2: 95, 3: 125, 4: 180, 5: 120 };
+      const limits = { 1: 60, 2: 95, 3: 125, 4: 180, 5: 120, 6: 135 };
       this.timeLimit = limits[levelNum] || 60;
       this.timeRemaining = this.timeLimit;
       this.lastTickSec = Math.ceil(this.timeRemaining);
@@ -729,8 +735,7 @@
           : 'All 4 star-wheel nodes harmonized across every sequence! The Astral Crown Super-Gate stands open.';
       }
       if (this.els.completeTime) this.els.completeTime.textContent = `${mins}:${secs}`;
-      // Sync Level complete/failure counts to 4 nodes per sequence step
-      if (this.els.completeTargets) this.els.completeTargets.textContent = `${pz.totalSteps * 4} / ${pz.totalSteps * 4}`;
+      if (this.els.completeTargets) this.els.completeTargets.textContent = `${pz.totalSteps * pz.nodeCount} / ${pz.totalSteps * pz.nodeCount}`;
       if (this.els.completePortal) this.els.completePortal.textContent = `TIER ${pz.portalTier}`;
       if (this.els.nextLevelBtn) this.els.nextLevelBtn.style.display = pz.hasNextLevel ? 'inline-flex' : 'none';
       this.els.levelCompleteOverlay.classList.add('visible');
@@ -757,7 +762,7 @@
           : 'Central pressure remained in the Critical Zone too long, destabilizing the star-wheel housing. Vent or drain ballast early to stay in Safe pressure.';
       }
       if (this.els.failLevel) this.els.failLevel.textContent = `LEVEL ${pz.levelRoman}`;
-      if (this.els.failTargets) this.els.failTargets.textContent = `${locked} / ${pz.totalSteps * 4}`;
+      if (this.els.failTargets) this.els.failTargets.textContent = `${locked} / ${pz.totalSteps * pz.nodeCount}`;
       if (this.els.failPeak) this.els.failPeak.textContent = `${pi.peakPct}%`;
       this.els.challengeFailedOverlay.classList.add('visible');
       this.els.challengeFailedOverlay.setAttribute('aria-hidden', 'false');
@@ -926,15 +931,21 @@
         const gWheelDir = (this.keys.has('o') ? 1 : 0) - (this.keys.has('u') ? 1 : 0);
         if (gWheelDir !== 0) this.planisphere.rotateNodeContinuous(2, gWheelDir, dt, this.planisphere.controlLayer, fine);
 
-        // Node δ dedicated keys: [/] (star-wheel)
+        // Node δ dedicated keys: [/]
         const dWheelDir = (this.keys.has(']') ? 1 : 0) - (this.keys.has('[') ? 1 : 0);
         if (dWheelDir !== 0) this.planisphere.rotateNodeContinuous(3, dWheelDir, dt, this.planisphere.controlLayer, fine);
+
+        // Node ε dedicated keys (Final Chamber 5th node): Y/H
+        const eWheelDir = (this.keys.has('h') ? 1 : 0) - (this.keys.has('y') ? 1 : 0);
+        if (eWheelDir !== 0 && this.planisphere.activeNodeCount === 5) {
+          this.planisphere.rotateNodeContinuous(4, eWheelDir, dt, this.planisphere.controlLayer, fine);
+        }
 
         // Selected target arrow controls (when NOT gliding with Shift+Arrows)
         const arrowDir = this.keys.has('shift') ? 0 : (this.keys.has('arrowright') ? 1 : 0) - (this.keys.has('arrowleft') ? 1 : 0);
         const maskArrowDir = this.keys.has('shift') ? 0 : (this.keys.has('arrowup') ? 1 : 0) - (this.keys.has('arrowdown') ? 1 : 0);
         const sel = this.planisphere.selectedTarget;
-        const selIdx = { alpha: 0, beta: 1, gamma: 2, delta: 3 }[sel];
+        const selIdx = { alpha: 0, beta: 1, gamma: 2, delta: 3, epsilon: 4 }[sel];
         if (arrowDir !== 0) {
           if (sel === 'hub') this.planisphere.rotateHubContinuous(arrowDir, dt, fine);
           else if (selIdx !== undefined) this.planisphere.rotateNodeContinuous(selIdx, arrowDir, dt, this.planisphere.controlLayer, fine);
@@ -1147,6 +1158,13 @@
         applyChip(this.els.chipBeta, this.els.chipBetaMark, this.els.chipBetaName, pz.beta, '☾');
         applyChip(this.els.chipGamma, this.els.chipGammaMark, this.els.chipGammaName, pz.gamma, '✦');
         applyChip(this.els.chipDelta, this.els.chipDeltaMark, this.els.chipDeltaName, pz.delta, '❖');
+        const isFiveNode = pz.nodeCount === 5;
+        if (this.els.chipEpsilon) this.els.chipEpsilon.style.display = isFiveNode ? 'inline-flex' : 'none';
+        if (this.els.epsilonCtrl) this.els.epsilonCtrl.style.display = isFiveNode ? 'inline-flex' : 'none';
+        if (isFiveNode && pz.epsilon) {
+          applyChip(this.els.chipEpsilon, this.els.chipEpsilonMark, this.els.chipEpsilonName, pz.epsilon, '✧');
+        }
+        if (this.els.epsilonCtrl) this.els.epsilonCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'epsilon');
         if (this.els.objSeqDots) {
           const sig = `${pz.levelId}-${pz.stepIndex}-${pz.solved}`;
           if (this.els.objSeqDots.dataset.sig !== sig) {
@@ -1179,11 +1197,16 @@
         ctx.translate((Math.sin(this.time * 62) * s), (Math.cos(this.time * 55) * s * 0.8));
       }
 
-      this.env.drawBackdrop(ctx, this.time, this.lightMode);
-      this.env.drawGodRays(ctx, this.time, this.lightMode);
-      this.env.drawFarArchitectureAndRidges(ctx, this.time, px, py);
-      this.particles.drawPlumes(ctx);
-      this.env.drawMachinery(ctx, this.time, px, py, this.planisphere);
+      // Final Chamber: render monumental ancient Nautilus spiral cathedral architecture!
+      if (this.mode === 'playing' && this.planisphere.activeNodeCount === 5 && this.finalChamber) {
+        this.finalChamber.drawBackdrop(ctx, this.time, px, py);
+      } else {
+        this.env.drawBackdrop(ctx, this.time, this.lightMode);
+        this.env.drawGodRays(ctx, this.time, this.lightMode);
+        this.env.drawFarArchitectureAndRidges(ctx, this.time, px, py);
+        this.particles.drawPlumes(ctx);
+        this.env.drawMachinery(ctx, this.time, px, py, this.planisphere);
+      }
       this.particles.drawBubbles(ctx, 'far');
       this._drawSearchlights(ctx);
 

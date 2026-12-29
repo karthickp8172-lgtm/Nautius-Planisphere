@@ -371,6 +371,41 @@ body.mode-playing .title-screen {
   box-shadow: inset 0 -2px 0 #c799ff;
 }
 
+.lvl-pill.sanctum-pill {
+  color: #ffb8d6;
+}
+
+.lvl-pill.sanctum-pill.active {
+  background: rgba(255, 158, 199, 0.34);
+  color: #fff0f7;
+  box-shadow: inset 0 -2px 0 #ff9ec7;
+}
+
+.obj-chip.epsilon {
+  color: #ffc2dc;
+  border: 1px solid rgba(255, 158, 199, 0.52);
+}
+
+.obj-chip.locked.epsilon {
+  color: #fff0f7;
+  background: rgba(255, 158, 199, 0.32);
+  border-color: #ffd9ea;
+  box-shadow: 0 0 14px rgba(255, 158, 199, 0.52);
+}
+
+.ring-control.node-epsilon {
+  border-color: rgba(255, 158, 199, 0.52);
+}
+
+.ring-control.node-epsilon .ring-tag,
+.ring-control.node-epsilon .nudge-btn {
+  color: #ffc2dc;
+}
+
+.ring-control.node-epsilon.is-active {
+  box-shadow: 0 0 12px rgba(255, 158, 199, 0.48);
+}
+
 .start-btn {
   position: relative;
   display: inline-flex;

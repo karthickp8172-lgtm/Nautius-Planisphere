@@ -116,6 +116,34 @@
           { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' }
         ]
       ]
+    },
+    {
+      id: 6,
+      roman: '✦',
+      title: 'NAUTILUS SANCTUM',
+      nodeCount: 5,
+      portalTier: 6,
+      portalName: 'Sovereign Nautilus Gate',
+      steps: [
+        { alpha: 0, beta: 0, gamma: 0, delta: 0, epsilon: 0 }, // ORION · LYRA · PEGASUS · CENTAURUS · NAUTILUS
+        { alpha: 5, beta: 5, gamma: 5, delta: 5, epsilon: 5 }  // URSA MAJ · CETUS · VEGA · HYDRA · AETHER
+      ],
+      phaseAutoModes: [
+        [
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: 0.22, label: 'AUTO ↻' },
+          { mode: 'pendulum-mask', wheelSpeed: 0, maskSpeed: 0.48, label: 'SWING ↔' },
+          { mode: 'step-mask', wheelSpeed: 0, maskSpeed: Math.PI / 6, label: 'STEP ◷' },
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: -0.24, label: 'AUTO ↺' }
+        ],
+        [
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: 0.26, label: 'AUTO ↻' },
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+          { mode: 'auto-wheel', wheelSpeed: 0.20, maskSpeed: 0, label: 'AUTO ↻' },
+          { mode: 'pendulum-mask', wheelSpeed: 0, maskSpeed: 0.52, label: 'SWING ↔' },
+          { mode: 'step-mask', wheelSpeed: 0, maskSpeed: Math.PI / 6, label: 'STEP ◷' }
+        ]
+      ]
     }
   ];
 
@@ -200,6 +228,26 @@
       { name: 'HYDRA', angle: -Math.PI / 2 + (5 * Math.PI) / 3, color: '#b8ffd6', rgb: '184, 255, 214', style: 'halo',
         stars: [[-0.5, 0.18], [-0.26, -0.2], [0.02, 0.12], [0.28, -0.22], [0.5, 0.14]],
         edges: [[0, 1], [1, 2], [2, 3], [3, 4]] }
+    ],
+    epsilon: [
+      { name: 'NAUTILUS', angle: -Math.PI / 2, color: '#ff9ec7', rgb: '255, 158, 199', style: 'diamond',
+        stars: [[0, 0], [0.16, -0.06], [0.24, 0.16], [-0.08, 0.34], [-0.4, 0.14], [-0.44, -0.26], [0.04, -0.48]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6]] },
+      { name: 'PHOENICIA', angle: -Math.PI / 2 + Math.PI / 3, color: '#ffb8d6', rgb: '255, 184, 214', style: 'pulse',
+        stars: [[0, -0.44], [-0.36, -0.02], [0, 0.14], [0.36, -0.02], [0, 0.48]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 0], [2, 4]] },
+      { name: 'ASTRAEA', angle: -Math.PI / 2 + (2 * Math.PI) / 3, color: '#ffd1a8', rgb: '255, 209, 168', style: 'crown',
+        stars: [[-0.44, -0.22], [0, -0.42], [0.44, -0.22], [0.26, 0.34], [-0.26, 0.34]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0]] },
+      { name: 'SOLARIS', angle: -Math.PI / 2 + Math.PI, color: '#ff8fb8', rgb: '255, 143, 184', style: 'dashed',
+        stars: [[0, -0.48], [0, 0.48], [-0.46, 0], [0.46, 0]],
+        edges: [[0, 1], [2, 3], [0, 2], [2, 1], [1, 3], [3, 0]] },
+      { name: 'HYPERION', angle: -Math.PI / 2 + (4 * Math.PI) / 3, color: '#ffbede', rgb: '255, 190, 222', style: 'spark',
+        stars: [[-0.46, 0.28], [-0.18, -0.18], [0.16, -0.34], [0.48, 0.08], [0.12, 0.32]],
+        edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 1]] },
+      { name: 'AETHER', angle: -Math.PI / 2 + (5 * Math.PI) / 3, color: '#ffe6f2', rgb: '255, 230, 242', style: 'halo',
+        stars: [[0, -0.46], [0.38, -0.14], [0.24, 0.38], [-0.24, 0.38], [-0.38, -0.14], [0, 0]],
+        edges: [[0, 5], [1, 5], [2, 5], [3, 5], [4, 5], [0, 1], [1, 2], [2, 3], [3, 4], [4, 0]] }
     ]
   };
 
@@ -251,8 +299,14 @@
           accent: '#4ff59e', accentBright: '#d4ffe7', accentRgb: '79, 245, 158',
           rimLight: '#a6f0c8', rimMid: '#297a54', rimDark: '#0e3322',
           skyCore: '#082c22', skyEdge: '#03110d', maskFill: 'rgba(6, 22, 16, 0.74)'
+        }),
+        this._makeNode('epsilon', 'ε', '✧', 'SOVEREIGN', -Math.PI / 2, -0.7, 0.7, 5509, {
+          accent: '#ff9ec7', accentBright: '#ffe6f2', accentRgb: '255, 158, 199',
+          rimLight: '#ffd1e5', rimMid: '#9c4e74', rimDark: '#3d192b',
+          skyCore: '#2d1226', skyEdge: '#100612', maskFill: 'rgba(26, 10, 22, 0.74)'
         })
       ];
+      this.activeNodeCount = 4;
 
       // Central differential drive gear + integrated 3-zone Pressure Gauge
       this.hubAngle = 0;
@@ -294,10 +348,10 @@
       // Multi-stage puzzle state
       this.levelIndex = 0;
       this.stepIndex = 0;
-      this.nodeLockState = [false, false, false, false];
-      this.nodeWheelAligned = [false, false, false, false];
-      this.nodeMaskAligned = [false, false, false, false];
-      this.completedConstellations = [[], [], [], []];
+      this.nodeLockState = [false, false, false, false, false];
+      this.nodeWheelAligned = [false, false, false, false, false];
+      this.nodeMaskAligned = [false, false, false, false, false];
+      this.completedConstellations = [[], [], [], [], []];
       this.symbolPulse = { node: -1, conIdx: -1, life: 0 };
       this.puzzleSolved = false;
       this.aligned = false;
@@ -359,39 +413,66 @@
       };
     }
 
+    getActiveNodes() {
+      return this.nodes.slice(0, this.activeNodeCount);
+    }
+
     setLayout(cx, cy, width, height, zoom = 1) {
       this.cx = cx;
       this.cy = cy;
 
-      // Fit all 4 cardinal star-wheels + central hub cleanly inside the open middle screen area
+      if (this.activeNodeCount === 5) {
+        // Grand symmetric pentagonal 5-node astrolabe layout for the Final Nautilus Sanctum
+        const maxByHeight = (height * 0.64) / 4.95;
+        const maxByWidth = (width * 0.62) / 4.95;
+        const baseNodeR = Math.max(60, Math.min(98, Math.min(maxByHeight, maxByWidth)));
+        this.nodeRadius = baseNodeR * zoom;
+        this.hubRadius = this.nodeRadius * 0.66;
+        this.nodeOffset = this.nodeRadius * 1.18 + this.hubRadius * 0.96;
+
+        const orderAngles = [
+          { idx: 2, a: -Math.PI / 2 },
+          { idx: 1, a: -Math.PI / 2 + (2 * Math.PI) / 5 },
+          { idx: 3, a: -Math.PI / 2 + (4 * Math.PI) / 5 },
+          { idx: 4, a: -Math.PI / 2 + (6 * Math.PI) / 5 },
+          { idx: 0, a: -Math.PI / 2 + (8 * Math.PI) / 5 }
+        ];
+        orderAngles.forEach(({ idx, a }) => {
+          const n = this.nodes[idx];
+          n.x = cx + Math.cos(a) * this.nodeOffset;
+          n.y = cy + Math.sin(a) * this.nodeOffset;
+          n.bridgeAngle = a + Math.PI;
+          n.orbitAngle = a;
+        });
+        return;
+      }
+
       const maxByHeight = (height * 0.64) / 4.85;
       const maxByWidth = (width * 0.56) / 4.4;
       const baseNodeR = Math.max(66, Math.min(108, Math.min(maxByHeight, maxByWidth)));
       this.nodeRadius = baseNodeR * zoom;
       this.hubRadius = this.nodeRadius * 0.62;
-      // Physical gear tooth meshing between all 4 wheels and the Central Drive Hub!
       this.nodeOffset = this.nodeRadius * 1.01 + this.hubRadius * 0.96;
 
-      // Subtle ballast-imbalance buoyancy tilt between West (α) and East (β)
       const tilt = (this.ballast[0] - this.ballast[1]) * 14;
-      this.nodes[0].x = cx - this.nodeOffset;
-      this.nodes[0].y = cy + tilt;
-      this.nodes[1].x = cx + this.nodeOffset;
-      this.nodes[1].y = cy - tilt;
-      this.nodes[2].x = cx;
-      this.nodes[2].y = cy - this.nodeOffset;
-      this.nodes[3].x = cx;
-      this.nodes[3].y = cy + this.nodeOffset;
+      this.nodes[0].x = cx - this.nodeOffset; this.nodes[0].y = cy + tilt; this.nodes[0].bridgeAngle = 0;
+      this.nodes[1].x = cx + this.nodeOffset; this.nodes[1].y = cy - tilt; this.nodes[1].bridgeAngle = Math.PI;
+      this.nodes[2].x = cx; this.nodes[2].y = cy - this.nodeOffset; this.nodes[2].bridgeAngle = Math.PI / 2;
+      this.nodes[3].x = cx; this.nodes[3].y = cy + this.nodeOffset; this.nodes[3].bridgeAngle = -Math.PI / 2;
     }
 
     getNodePositions() {
-      return {
+      const out = {
         alpha: { x: this.nodes[0].x, y: this.nodes[0].y, r: this.nodeRadius },
         beta: { x: this.nodes[1].x, y: this.nodes[1].y, r: this.nodeRadius },
         gamma: { x: this.nodes[2].x, y: this.nodes[2].y, r: this.nodeRadius },
         delta: { x: this.nodes[3].x, y: this.nodes[3].y, r: this.nodeRadius },
         hub: { x: this.cx, y: this.cy, r: this.hubRadius }
       };
+      if (this.activeNodeCount === 5) {
+        out.epsilon = { x: this.nodes[4].x, y: this.nodes[4].y, r: this.nodeRadius };
+      }
+      return out;
     }
 
     getCurrentLevel() {
@@ -420,11 +501,12 @@
 
     loadLevel(levelNum = 1) {
       this.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, levelNum - 1));
+      this.activeNodeCount = this.getCurrentLevel().nodeCount || 4;
       this.stepIndex = 0;
-      this.completedConstellations = [[], [], [], []];
-      this.nodeLockState = [false, false, false, false];
-      this.nodeWheelAligned = [false, false, false, false];
-      this.nodeMaskAligned = [false, false, false, false];
+      this.completedConstellations = [[], [], [], [], []];
+      this.nodeLockState = [false, false, false, false, false];
+      this.nodeWheelAligned = [false, false, false, false, false];
+      this.nodeMaskAligned = [false, false, false, false, false];
       this.coupled = false;
       this.controlLayer = 'wheel';
       this.selectedTarget = 'alpha';
@@ -491,11 +573,11 @@
       this.failureAnim = 0;
       this.peakPressurePct = 44;
 
-      // Scramble each of the 4 star-wheels & horizon masks distinctly
-      const wOffsets = [110, -115, 130, -135];
-      const mOffsets = [-38, 42, -45, 40];
-      const mult = 1 + this.levelIndex * 0.2;
-      this.nodes.forEach((n, idx) => {
+      // Scramble each active star-wheel & horizon mask distinctly
+      const wOffsets = [110, -115, 130, -135, 125];
+      const mOffsets = [-38, 42, -45, 40, -40];
+      const mult = 1 + Math.min(2.2, this.levelIndex * 0.2);
+      this.getActiveNodes().forEach((n, idx) => {
         const goal = this.getTargetWheelAngle(idx);
         n.wheelAngle = goal + (wOffsets[idx] * mult * Math.PI) / 180;
         n.targetWheelAngle = n.wheelAngle;
@@ -602,14 +684,15 @@
     }
 
     setSelectedTarget(target) {
-      if (['alpha', 'beta', 'gamma', 'delta', 'hub'].includes(target)) {
+      const valid = this.activeNodeCount === 5 ? ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'hub'] : ['alpha', 'beta', 'gamma', 'delta', 'hub'];
+      if (valid.includes(target)) {
         this.selectedTarget = target;
         this.spawnRipple(target);
       }
     }
 
     cycleSelectedTarget() {
-      const order = ['alpha', 'beta', 'gamma', 'delta', 'hub'];
+      const order = this.activeNodeCount === 5 ? ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'hub'] : ['alpha', 'beta', 'gamma', 'delta', 'hub'];
       const next = order[(order.indexOf(this.selectedTarget) + 1) % order.length];
       this.setSelectedTarget(next);
       return next;
@@ -761,12 +844,12 @@
     }
 
     alignAllNodes() {
-      this.nodes.forEach((node, idx) => {
+      this.getActiveNodes().forEach((n, idx) => {
         const goal = this.getTargetWheelAngle(idx);
-        const turns = Math.round((node.wheelAngle - goal) / (Math.PI * 2));
-        node.targetWheelAngle = goal + turns * Math.PI * 2;
-        const mTurns = Math.round(node.maskAngle / (Math.PI * 2));
-        node.targetMaskAngle = mTurns * Math.PI * 2;
+        const turns = Math.round((n.wheelAngle - goal) / (Math.PI * 2));
+        n.targetWheelAngle = goal + turns * Math.PI * 2;
+        const mTurns = Math.round(n.maskAngle / (Math.PI * 2));
+        n.targetMaskAngle = mTurns * Math.PI * 2;
       });
       this.targetHubAngle = Math.round(this.hubAngle / (Math.PI * 2)) * Math.PI * 2;
     }
@@ -793,7 +876,8 @@
       const mGoal = this.getTargetMaskAngle();
       let fracSum = 0;
 
-      const nodeStates = this.nodes.map((n, idx) => {
+      const activeNodes = this.getActiveNodes();
+      const nodeStates = activeNodes.map((n, idx) => {
         const wErr = shortestAngleDist(n.wheelAngle, this.getTargetWheelAngle(idx));
         const mErr = shortestAngleDist(n.maskAngle, mGoal);
         fracSum += Math.max(0, 1 - (wErr * 0.72 + mErr * 0.28) / Math.PI);
@@ -810,13 +894,14 @@
         };
       });
 
-      const stepFraction = fracSum / this.nodes.length;
+      const stepFraction = fracSum / activeNodes.length;
       const overallPct = this.puzzleSolved ? 100 : Math.round(((this.stepIndex + stepFraction) / lvl.steps.length) * 100);
 
       return {
         levelId: lvl.id,
         levelRoman: lvl.roman,
         levelTitle: lvl.title,
+        nodeCount: this.activeNodeCount,
         portalTier: lvl.portalTier,
         portalName: lvl.portalName,
         stepIndex: this.stepIndex,
@@ -830,14 +915,15 @@
         alpha: nodeStates[0],
         beta: nodeStates[1],
         gamma: nodeStates[2],
-        delta: nodeStates[3]
+        delta: nodeStates[3],
+        epsilon: nodeStates[4] || null
       };
     }
 
     hitTestConstellation(x, y) {
       const cOrbitR = this.nodeRadius * 0.57;
       const hitR = this.nodeRadius * 0.22;
-      for (let ni = 0; ni < this.nodes.length; ni++) {
+      for (let ni = 0; ni < this.activeNodeCount; ni++) {
         const node = this.nodes[ni];
         for (let ci = 0; ci < node.constellations.length; ci++) {
           const con = node.constellations[ci];
@@ -860,7 +946,7 @@
       if (Math.hypot(x - this.cx, y - this.cy) <= this.hubRadius * 1.05) {
         return { type: 'hub' };
       }
-      for (let i = 0; i < this.nodes.length; i++) {
+      for (let i = 0; i < this.activeNodeCount; i++) {
         const n = this.nodes[i];
         if (Math.hypot(x - n.x, y - n.y) <= this.nodeRadius * 1.06) {
           return { type: 'node', index: i };
@@ -1196,14 +1282,15 @@
         }
       }
 
-      // Check 4-node coordinated sequence alignment
+      // Check coordinated sequence alignment across all active nodes (4 or 5!)
+      const activeNodes = this.getActiveNodes();
       const lvl = this.getCurrentLevel();
       const step = this.getCurrentStep();
       const wheelTol = (14 * Math.PI) / 180;
       const maskTol = (38 * Math.PI) / 180;
       let newlyLockedNode = null;
 
-      this.nodes.forEach((n, idx) => {
+      activeNodes.forEach((n, idx) => {
         const prev = this.nodeLockState[idx];
         const wOk = shortestAngleDist(n.wheelAngle, this.getTargetWheelAngle(idx)) <= wheelTol;
         const mOk = shortestAngleDist(n.maskAngle, 0) <= maskTol;
@@ -1217,32 +1304,31 @@
         }
       });
 
-      const allLocked = isPlaying && this.nodeLockState.every(Boolean);
+      const allLocked = isPlaying && activeNodes.every((_, idx) => this.nodeLockState[idx]);
       let advancedStep = false;
       let justSolved = false;
       if (allLocked && !this.puzzleSolved) {
-        this.nodes.forEach((n, idx) => {
+        activeNodes.forEach((n, idx) => {
           const ci = step[n.id];
           if (!this.completedConstellations[idx].includes(ci)) this.completedConstellations[idx].push(ci);
         });
         if (this.stepIndex < lvl.steps.length - 1) {
           this.stepIndex++;
           advancedStep = true;
-          this.pressureSurge = Math.max(0, this.pressureSurge - (lvl.portalTier === 5 ? 0.22 : 0.18));
-          // Dynamic phase shift: Omega Protocol reassigns AUTO / MANUAL patterns each phase!
+          this.pressureSurge = Math.max(0, this.pressureSurge - (lvl.portalTier >= 5 ? 0.22 : 0.18));
           if (lvl.phaseAutoModes && lvl.phaseAutoModes[this.stepIndex]) {
             this.nodeAutoModes = lvl.phaseAutoModes[this.stepIndex].map((m) => ({ ...m }));
           }
-          this.nodeLockState = [false, false, false, false];
-          this.nodeWheelAligned = [false, false, false, false];
-          this.nodeMaskAligned = [false, false, false, false];
+          this.nodeLockState = [false, false, false, false, false];
+          this.nodeWheelAligned = [false, false, false, false, false];
+          this.nodeMaskAligned = [false, false, false, false, false];
           this.spawnRipple('hub');
         } else {
           this.puzzleSolved = true;
           justSolved = true;
           this.alignAllNodes();
           this.hubVel = 0;
-          this.nodes.forEach((n) => { n.wheelVel = 0; n.maskVel = 0; });
+          activeNodes.forEach((n) => { n.wheelVel = 0; n.maskVel = 0; });
         }
       }
 
@@ -1287,8 +1373,8 @@
       // 3. Diagonal ballast sight-glass pods (NW/SW = α/γ chamber, NE/SE = β/δ chamber)
       this._drawBallastPods(ctx, time);
 
-      // 4. All 4 visually distinct rotating star-wheel masks
-      this.nodes.forEach((n, idx) => this._drawStarWheelNode(ctx, n, idx, R, time));
+      // 4. All visually distinct rotating star-wheel masks (4 or 5 active!)
+      this.getActiveNodes().forEach((n, idx) => this._drawStarWheelNode(ctx, n, idx, R, time));
 
       // 5. Stationary inward target chevrons & energy pulses connecting every node to Hub
       this._drawBridgeLinks(ctx, time);
@@ -1309,7 +1395,7 @@
       const mult = (lightMode === 'biolume' ? 1.3 : lightMode === 'flood' ? 1.1 : 0.95) + this.alignmentPulse * 0.35;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      this.nodes.forEach((n) => {
+      this.getActiveNodes().forEach((n) => {
         const g = ctx.createRadialGradient(n.x, n.y, R * 0.2, n.x, n.y, R * 1.65);
         g.addColorStop(0, `rgba(${n.palette.accentRgb}, ${0.18 * mult})`);
         g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -1323,12 +1409,33 @@
 
     _drawCrossBridge(ctx, cx, cy, R, H) {
       ctx.save();
-      // Diagonal structural ring connecting all 4 node cradles
+      // Diagonal structural ring connecting all active node cradles
       ctx.strokeStyle = 'rgba(138, 110, 62, 0.36)';
       ctx.lineWidth = Math.max(4, R * 0.06);
       ctx.beginPath();
       ctx.arc(cx, cy, this.nodeOffset, 0, Math.PI * 2);
       ctx.stroke();
+
+      if (this.activeNodeCount === 5) {
+        const active = this.getActiveNodes();
+        ctx.strokeStyle = 'rgba(235, 198, 130, 0.48)';
+        ctx.lineWidth = Math.max(6, R * 0.11);
+        active.forEach((n) => {
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(n.x, n.y);
+          ctx.stroke();
+        });
+        ctx.strokeStyle = 'rgba(72, 232, 226, 0.38)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        const pent = [active[2], active[1], active[3], active[4], active[0]];
+        pent.forEach((n, k) => (k === 0 ? ctx.moveTo(n.x, n.y) : ctx.lineTo(n.x, n.y)));
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
 
       // Horizontal & vertical cross-beams
       const bw = Math.max(12, R * 0.16);
@@ -1350,7 +1457,7 @@
       const H = this.hubRadius;
       const R = this.nodeRadius;
       ctx.save();
-      this.nodes.forEach((n, idx) => {
+      this.getActiveNodes().forEach((n, idx) => {
         const locked = this.nodeLockState[idx];
         const px = n.x + Math.cos(n.bridgeAngle) * (R * 1.07);
         const py = n.y + Math.sin(n.bridgeAngle) * (R * 1.07);
@@ -1744,7 +1851,7 @@
 
     _drawNodeLabels(ctx, R) {
       const step = this.getCurrentStep();
-      this.nodes.forEach((n, idx) => {
+      this.getActiveNodes().forEach((n, idx) => {
         const locked = this.nodeLockState[idx];
         const cfg = this.nodeAutoModes[idx];
         const modeTag = locked ? '' : cfg && cfg.mode !== 'manual' ? ` · ${cfg.label}` : '';
@@ -1752,10 +1859,16 @@
         const text = locked ? `✓ ${n.symbol} ${targetName}` : `${n.symbol} ${targetName}${modeTag}`;
         let lx = n.x;
         let ly = n.y;
-        if (n.id === 'alpha') { lx = n.x - R * 1.15 - 32; }
-        else if (n.id === 'beta') { lx = n.x + R * 1.15 + 32; }
-        else if (n.id === 'gamma') { ly = n.y - R * 1.24; }
-        else if (n.id === 'delta') { ly = n.y + R * 1.24; }
+        if (this.activeNodeCount === 5) {
+          const outA = n.orbitAngle !== undefined ? n.orbitAngle : n.bridgeAngle + Math.PI;
+          lx = n.x + Math.cos(outA) * (R * 1.28);
+          ly = n.y + Math.sin(outA) * (R * 1.28);
+        } else {
+          if (n.id === 'alpha') { lx = n.x - R * 1.15 - 32; }
+          else if (n.id === 'beta') { lx = n.x + R * 1.15 + 32; }
+          else if (n.id === 'gamma') { ly = n.y - R * 1.24; }
+          else if (n.id === 'delta') { ly = n.y + R * 1.24; }
+        }
 
         ctx.save();
         ctx.font = `600 ${Math.max(8, Math.round(R * 0.09))}px "JetBrains Mono", monospace`;
