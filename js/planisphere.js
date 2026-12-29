@@ -62,6 +62,21 @@
         { alpha: 3, beta: 4, gamma: 4, delta: 4 }, // DRACO + PISCES + CORONA + PHOENIX
         { alpha: 5, beta: 5, gamma: 5, delta: 5 }  // URSA MAJ + CETUS + VEGA + HYDRA
       ]
+    },
+    {
+      id: 4,
+      roman: '★',
+      title: 'GRAND CONVERGENCE',
+      portalTier: 4,
+      portalName: 'Sovereign Sky Convergence',
+      steps: [
+        { alpha: 0, beta: 0, gamma: 0, delta: 0 }, // ORION + LYRA + PEGASUS + CENTAURUS
+        { alpha: 1, beta: 1, gamma: 1, delta: 1 }, // CASSIOPEIA + CYGNUS + ANDROMEDA + CRUX
+        { alpha: 2, beta: 2, gamma: 3, delta: 3 }, // LEO + URSA MIN + AURIGA + VELA
+        { alpha: 3, beta: 4, gamma: 4, delta: 4 }, // DRACO + PISCES + CORONA + PHOENIX
+        { alpha: 4, beta: 3, gamma: 2, delta: 2 }, // SCORPIUS + AQUARIUS + PERSEUS + CARINA
+        { alpha: 5, beta: 5, gamma: 5, delta: 5 }  // URSA MAJ + CETUS + VEGA + HYDRA (all 24 targets!)
+      ]
     }
   ];
 
@@ -906,7 +921,7 @@
       this.targetBallast = (this.targetBallastPair[0] + this.targetBallastPair[1]) * 0.5;
 
       const spinActivity = Math.abs(this.hubVel) + this.nodes.reduce((s, n) => s + Math.abs(n.wheelVel) + Math.abs(n.maskVel) * 0.5, 0);
-      const lvlPressureFactor = 1 + this.levelIndex * 0.22;
+      const lvlPressureFactor = 1 + Math.min(2, this.levelIndex) * 0.18;
       if (isPlaying && !this.puzzleSolved) {
         this.pressureSurge = Math.min(0.45, this.pressureSurge + Math.max(0, spinActivity - 0.22) * 0.16 * lvlPressureFactor * dt);
       }
@@ -1080,6 +1095,7 @@
         if (this.stepIndex < lvl.steps.length - 1) {
           this.stepIndex++;
           advancedStep = true;
+          this.pressureSurge = Math.max(0, this.pressureSurge - 0.18); // rewarding pressure relief on step lock
           this.nodeLockState = [false, false, false, false];
           this.nodeWheelAligned = [false, false, false, false];
           this.nodeMaskAligned = [false, false, false, false];
@@ -1445,6 +1461,15 @@
       ctx.arc(0, 0, arcR, startA + totalSpan * 0.80, startA + totalSpan);
       ctx.stroke();
 
+      // Explicit glowing CRITICAL REDLINE tick notch at 80%
+      const redA = startA + totalSpan * 0.80;
+      ctx.strokeStyle = '#ff6b70';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(redA) * (arcR - H * 0.10), Math.sin(redA) * (arcR - H * 0.10));
+      ctx.lineTo(Math.cos(redA) * (arcR + H * 0.11), Math.sin(redA) * (arcR + H * 0.11));
+      ctx.stroke();
+
       // Breach countdown ring around Hub when in CRITICAL
       if (isPlaying && (info.overload > 0.01 || this.failed)) {
         ctx.save();
@@ -1725,6 +1750,23 @@
         ctx.ellipse(0, 0, rx * 1.24, ry * 1.4, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+      }
+
+      // Tier 4 Grand Convergence: quad-spectral starburst crown rays
+      if (tier >= 4) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const rayCols = ['255,207,110', '56,240,226', '199,153,255', '79,245,158'];
+        for (let i = 0; i < 16; i++) {
+          const a = (i * Math.PI * 2) / 16 + time * 0.35;
+          ctx.strokeStyle = `rgba(${rayCols[i % 4]}, ${0.46 * ease})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * rx * 1.02, Math.sin(a) * ry * 1.02);
+          ctx.lineTo(Math.cos(a) * rx * 1.55, Math.sin(a) * ry * 2.15);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
 
       ctx.globalCompositeOperation = 'lighter';

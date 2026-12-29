@@ -70,6 +70,7 @@
         body: document.body,
         titleScreen: document.getElementById('titleScreen'),
         startBtn: document.getElementById('startGameBtn'),
+        startMasterBtn: document.getElementById('startMasterBtn'),
         titleAudioBtn: document.getElementById('titleAudioBtn'),
         gameHud: document.getElementById('gameHud'),
         sonarBtn: document.getElementById('sonarBtn'),
@@ -194,7 +195,10 @@
     _bindEvents() {
       window.addEventListener('resize', () => this._handleResize());
 
-      this.els.startBtn.addEventListener('click', () => this.startGame());
+      this.els.startBtn.addEventListener('click', () => this.startGame(1));
+      if (this.els.startMasterBtn) {
+        this.els.startMasterBtn.addEventListener('click', () => this.startGame(4));
+      }
       this.els.menuBtn.addEventListener('click', () => this.returnToTitle());
 
       const handleAudioToggle = () => {
@@ -234,7 +238,7 @@
       }
       if (this.els.nextLevelBtn) {
         this.els.nextLevelBtn.addEventListener('click', () => {
-          const nextNum = Math.min(3, this.planisphere.levelIndex + 2);
+          const nextNum = Math.min(4, this.planisphere.levelIndex + 2);
           this.selectLevel(nextNum);
         });
       }
@@ -517,19 +521,22 @@
       });
     }
 
-    startGame() {
+    startGame(initialLevel = 1) {
       if (this.mode === 'playing') return;
       this.mode = 'playing';
       this.targetZoom = 1.0;
 
-      // Initialize Level 1 playable constellation puzzle (Split drive, scrambled start)
+      // Initialize selected challenge level (1 = Meridian Cross, 4 = Grand Convergence Master Challenge)
       this.panOffset.x = 0;
       this.panOffset.y = 0;
       this.targetPanOffset.x = 0;
       this.targetPanOffset.y = 0;
       this.prevWaveZone = 'clear';
       if (this.depthWaves) this.depthWaves.reset();
-      this.planisphere.resetLevel1Puzzle();
+      this.planisphere.loadLevel(initialLevel);
+      if (this.els.levelButtons) {
+        this.els.levelButtons.forEach((b) => b.classList.toggle('active', Number(b.dataset.level) === initialLevel));
+      }
       this.levelStartTime = this.time;
       this.hideLevelComplete();
 
