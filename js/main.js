@@ -213,7 +213,7 @@
 
       this.els.startBtn.addEventListener('click', () => this.startGame(1));
       if (this.els.startMasterBtn) {
-        this.els.startMasterBtn.addEventListener('click', () => this.startGame(4));
+        this.els.startMasterBtn.addEventListener('click', () => this.startGame(5));
       }
       this.els.menuBtn.addEventListener('click', () => this.returnToTitle());
 
@@ -254,7 +254,7 @@
       }
       if (this.els.nextLevelBtn) {
         this.els.nextLevelBtn.addEventListener('click', () => {
-          const nextNum = Math.min(4, this.planisphere.levelIndex + 2);
+          const nextNum = Math.min(5, this.planisphere.levelIndex + 2);
           this.selectLevel(nextNum);
         });
       }
@@ -641,7 +641,7 @@
     }
 
     _resetCountdown(levelNum) {
-      const limits = { 1: 60, 2: 95, 3: 125, 4: 180 };
+      const limits = { 1: 60, 2: 95, 3: 125, 4: 180, 5: 120 };
       this.timeLimit = limits[levelNum] || 60;
       this.timeRemaining = this.timeLimit;
       this.lastTickSec = Math.ceil(this.timeRemaining);
@@ -1064,7 +1064,7 @@
 
       if (pState.advancedStep && this.mode === 'playing') {
         const pzNext = this.planisphere.getPuzzleStatus();
-        const bonus = this.planisphere.levelIndex === 3 ? 18 : 15;
+        const bonus = this.planisphere.levelIndex >= 4 ? 16 : this.planisphere.levelIndex === 3 ? 18 : 15;
         this.timeRemaining = Math.min(this.timeLimit, this.timeRemaining + bonus);
         this.lastTickSec = Math.ceil(this.timeRemaining);
         this._showTimeBonus(bonus);
@@ -1072,7 +1072,9 @@
         this.audio.playAlignmentChime();
         this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
         this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy - 20, 18, 70, 1.3);
-        this.showToast(`Step ${pzNext.stepIndex + 1}/${pzNext.totalSteps} (+${bonus}s) · Align α/β/γ/δ targets`);
+        const manualNode = pzNext.nodes.find((ns) => ns.autoMode === 'manual');
+        const shiftHint = this.planisphere.levelIndex === 4 && manualNode ? ` · Patterns Shifted! ${manualNode.symbol} MANUAL` : '';
+        this.showToast(`Phase ${pzNext.stepIndex + 1}/${pzNext.totalSteps} (+${bonus}s)${shiftHint}`);
       }
 
       if (pState.justSolved) {

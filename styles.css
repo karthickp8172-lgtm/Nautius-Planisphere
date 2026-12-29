@@ -361,6 +361,16 @@ body.mode-playing .title-screen {
   color: #fff2c4;
 }
 
+.lvl-pill.omega-pill {
+  color: #e4b8ff;
+}
+
+.lvl-pill.omega-pill.active {
+  background: rgba(199, 153, 255, 0.34);
+  color: #f8edff;
+  box-shadow: inset 0 -2px 0 #c799ff;
+}
+
 .start-btn {
   position: relative;
   display: inline-flex;

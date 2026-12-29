@@ -77,6 +77,45 @@
         { alpha: 4, beta: 3, gamma: 2, delta: 2 }, // SCORPIUS + AQUARIUS + PERSEUS + CARINA
         { alpha: 5, beta: 5, gamma: 5, delta: 5 }  // URSA MAJ + CETUS + VEGA + HYDRA (all 24 targets!)
       ]
+    },
+    {
+      id: 5,
+      roman: 'Ω',
+      title: 'OMEGA PROTOCOL',
+      portalTier: 5,
+      portalName: 'Omega Prism Gate',
+      steps: [
+        { alpha: 1, beta: 0, gamma: 2, delta: 1 }, // Phase 1: CASSIOPEIA · LYRA · PERSEUS · CRUX
+        { alpha: 2, beta: 3, gamma: 1, delta: 3 }, // Phase 2: LEO · AQUARIUS · ANDROMEDA · VELA
+        { alpha: 4, beta: 2, gamma: 4, delta: 4 }, // Phase 3: SCORPIUS · URSA MIN · CORONA · PHOENIX
+        { alpha: 5, beta: 5, gamma: 5, delta: 5 }  // Phase 4: URSA MAJ · CETUS · VEGA · HYDRA
+      ],
+      phaseAutoModes: [
+        [
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: 0.28, label: 'AUTO ↻' },
+          { mode: 'pendulum-mask', wheelSpeed: 0, maskSpeed: 0.58, label: 'SWING ↔' },
+          { mode: 'step-mask', wheelSpeed: 0, maskSpeed: Math.PI / 6, label: 'STEP ◷' }
+        ],
+        [
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: -0.25, label: 'AUTO ↺' },
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+          { mode: 'auto-wheel', wheelSpeed: 0.22, maskSpeed: 0, label: 'AUTO ↻' },
+          { mode: 'pendulum-mask', wheelSpeed: 0, maskSpeed: 0.60, label: 'SWING ↔' }
+        ],
+        [
+          { mode: 'step-wheel', wheelSpeed: Math.PI / 6, maskSpeed: 0, label: 'STEP ◷' },
+          { mode: 'auto-wheel', wheelSpeed: -0.26, maskSpeed: 0, label: 'AUTO ↺' },
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: 0.32, label: 'AUTO ↻' }
+        ],
+        [
+          { mode: 'pendulum-mask', wheelSpeed: 0, maskSpeed: 0.52, label: 'SWING ↔' },
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: 0.30, label: 'AUTO ↻' },
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: -0.30, label: 'AUTO ↺' },
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' }
+        ]
+      ]
     }
   ];
 
@@ -427,7 +466,12 @@
           { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: -0.28, label: 'AUTO ↺' }
         ]
       ];
-      this.nodeAutoModes = (patternPresets[this.levelIndex] || patternPresets[0]).map((m) => ({ ...m }));
+      const lvlObj = this.getCurrentLevel();
+      if (lvlObj.phaseAutoModes && lvlObj.phaseAutoModes[0]) {
+        this.nodeAutoModes = lvlObj.phaseAutoModes[0].map((m) => ({ ...m }));
+      } else {
+        this.nodeAutoModes = (patternPresets[this.levelIndex] || patternPresets[0]).map((m) => ({ ...m }));
+      }
 
       // Reset ballast & pressure cleanly to SAFE on frame 1
       this.ballast = [0.52, 0.52];
@@ -1184,7 +1228,11 @@
         if (this.stepIndex < lvl.steps.length - 1) {
           this.stepIndex++;
           advancedStep = true;
-          this.pressureSurge = Math.max(0, this.pressureSurge - 0.18); // rewarding pressure relief on step lock
+          this.pressureSurge = Math.max(0, this.pressureSurge - (lvl.portalTier === 5 ? 0.22 : 0.18));
+          // Dynamic phase shift: Omega Protocol reassigns AUTO / MANUAL patterns each phase!
+          if (lvl.phaseAutoModes && lvl.phaseAutoModes[this.stepIndex]) {
+            this.nodeAutoModes = lvl.phaseAutoModes[this.stepIndex].map((m) => ({ ...m }));
+          }
           this.nodeLockState = [false, false, false, false];
           this.nodeWheelAligned = [false, false, false, false];
           this.nodeMaskAligned = [false, false, false, false];
@@ -1859,19 +1907,30 @@
         ctx.setLineDash([]);
       }
 
-      // Tier 4 Grand Convergence: quad-spectral starburst crown rays
+      // Tier 4 & 5: quad-spectral starburst crown rays (Tier 5 adds 24 prism beams + triple ring!)
       if (tier >= 4) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         const rayCols = ['255,207,110', '56,240,226', '199,153,255', '79,245,158'];
-        for (let i = 0; i < 16; i++) {
-          const a = (i * Math.PI * 2) / 16 + time * 0.35;
-          ctx.strokeStyle = `rgba(${rayCols[i % 4]}, ${0.46 * ease})`;
-          ctx.lineWidth = 2.2;
+        const count = tier >= 5 ? 24 : 16;
+        for (let i = 0; i < count; i++) {
+          const a = (i * Math.PI * 2) / count + time * (tier >= 5 ? 0.48 : 0.35);
+          ctx.strokeStyle = `rgba(${rayCols[i % 4]}, ${(tier >= 5 ? 0.56 : 0.46) * ease})`;
+          ctx.lineWidth = tier >= 5 ? 2.6 : 2.2;
           ctx.beginPath();
           ctx.moveTo(Math.cos(a) * rx * 1.02, Math.sin(a) * ry * 1.02);
-          ctx.lineTo(Math.cos(a) * rx * 1.55, Math.sin(a) * ry * 2.15);
+          ctx.lineTo(Math.cos(a) * rx * (tier >= 5 ? 1.72 : 1.55), Math.sin(a) * ry * (tier >= 5 ? 2.4 : 2.15));
           ctx.stroke();
+        }
+        if (tier >= 5) {
+          ctx.strokeStyle = `rgba(255, 240, 184, ${0.82 * ease})`;
+          ctx.lineWidth = 2.0;
+          ctx.setLineDash([10, 10]);
+          ctx.lineDashOffset = -time * 52;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx * 1.38, ry * 1.62, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
         }
         ctx.restore();
       }
