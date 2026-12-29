@@ -125,8 +125,10 @@
       portalTier: 6,
       portalName: 'Sovereign Nautilus Gate',
       steps: [
-        { alpha: 0, beta: 0, gamma: 0, delta: 0, epsilon: 0 }, // ORION · LYRA · PEGASUS · CENTAURUS · NAUTILUS
-        { alpha: 5, beta: 5, gamma: 5, delta: 5, epsilon: 5 }  // URSA MAJ · CETUS · VEGA · HYDRA · AETHER
+        { alpha: 0, beta: 0, gamma: 0, delta: 0, epsilon: 0 }, // Seq 1: ORION · LYRA · PEGASUS · CENTAURUS · NAUTILUS
+        { alpha: 1, beta: 1, gamma: 1, delta: 1, epsilon: 1 }, // Seq 2: CASSIOPEIA · CYGNUS · ANDROMEDA · CRUX · PHOENICIA
+        { alpha: 2, beta: 3, gamma: 2, delta: 3, epsilon: 3 }, // Seq 3: LEO · AQUARIUS · PERSEUS · VELA · SOLARIS
+        { alpha: 5, beta: 5, gamma: 5, delta: 5, epsilon: 5 }  // Seq 4: URSA MAJ · CETUS · VEGA · HYDRA · AETHER
       ],
       phaseAutoModes: [
         [
@@ -137,11 +139,25 @@
           { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: -0.24, label: 'AUTO ↺' }
         ],
         [
-          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: 0.26, label: 'AUTO ↻' },
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: -0.24, label: 'AUTO ↺' },
           { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
           { mode: 'auto-wheel', wheelSpeed: 0.20, maskSpeed: 0, label: 'AUTO ↻' },
-          { mode: 'pendulum-mask', wheelSpeed: 0, maskSpeed: 0.52, label: 'SWING ↔' },
+          { mode: 'pendulum-mask', wheelSpeed: 0, maskSpeed: 0.50, label: 'SWING ↔' },
           { mode: 'step-mask', wheelSpeed: 0, maskSpeed: Math.PI / 6, label: 'STEP ◷' }
+        ],
+        [
+          { mode: 'step-wheel', wheelSpeed: Math.PI / 6, maskSpeed: 0, label: 'STEP ◷' },
+          { mode: 'auto-wheel', wheelSpeed: 0.24, maskSpeed: 0, label: 'AUTO ↻' },
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: -0.26, label: 'AUTO ↺' },
+          { mode: 'pendulum-mask', wheelSpeed: 0, maskSpeed: 0.52, label: 'SWING ↔' }
+        ],
+        [
+          { mode: 'pendulum-mask', wheelSpeed: 0, maskSpeed: 0.50, label: 'SWING ↔' },
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: -0.26, label: 'AUTO ↺' },
+          { mode: 'step-mask', wheelSpeed: 0, maskSpeed: Math.PI / 6, label: 'STEP ◷' },
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: 0.28, label: 'AUTO ↻' },
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' }
         ]
       ]
     }
@@ -1987,13 +2003,13 @@
       ctx.closePath();
       ctx.fill();
 
-      // Quad energy bridges rising from all 4 nodes on Tier 2+
+      // Quad/Quint energy bridges rising from ALL active nodes (4 or 5!) on Tier 2+
       if (tier >= 2) {
-        this.nodes.forEach((n) => {
-          ctx.strokeStyle = `rgba(${n.palette.accentRgb}, ${0.52 * ease})`;
-          ctx.lineWidth = tier === 3 ? 2.6 : 1.8;
+        this.getActiveNodes().forEach((n) => {
+          ctx.strokeStyle = `rgba(${n.palette.accentRgb}, ${0.56 * ease})`;
+          ctx.lineWidth = tier >= 6 ? 3.0 : tier === 3 ? 2.6 : 1.8;
           ctx.setLineDash([8, 10]);
-          ctx.lineDashOffset = -time * 48;
+          ctx.lineDashOffset = -time * (tier >= 6 ? 56 : 48);
           ctx.beginPath();
           ctx.moveTo(n.x, n.y);
           ctx.quadraticCurveTo(portalX, n.y * 0.4 + portalY * 0.6, portalX, portalY);
@@ -2035,19 +2051,21 @@
         ctx.setLineDash([]);
       }
 
-      // Tier 4 & 5: quad-spectral starburst crown rays (Tier 5 adds 24 prism beams + triple ring!)
+      // Tier 4/5/6: starburst crown rays (Tier 6 Sovereign Nautilus adds 30 pentachromatic rays!)
       if (tier >= 4) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const rayCols = ['255,207,110', '56,240,226', '199,153,255', '79,245,158'];
-        const count = tier >= 5 ? 24 : 16;
+        const rayCols = tier >= 6
+          ? ['255,207,110', '56,240,226', '199,153,255', '79,245,158', '255,158,199']
+          : ['255,207,110', '56,240,226', '199,153,255', '79,245,158'];
+        const count = tier >= 6 ? 30 : tier >= 5 ? 24 : 16;
         for (let i = 0; i < count; i++) {
-          const a = (i * Math.PI * 2) / count + time * (tier >= 5 ? 0.48 : 0.35);
-          ctx.strokeStyle = `rgba(${rayCols[i % 4]}, ${(tier >= 5 ? 0.56 : 0.46) * ease})`;
-          ctx.lineWidth = tier >= 5 ? 2.6 : 2.2;
+          const a = (i * Math.PI * 2) / count + time * (tier >= 6 ? 0.52 : tier >= 5 ? 0.48 : 0.35);
+          ctx.strokeStyle = `rgba(${rayCols[i % rayCols.length]}, ${(tier >= 5 ? 0.56 : 0.46) * ease})`;
+          ctx.lineWidth = tier >= 6 ? 2.8 : tier >= 5 ? 2.6 : 2.2;
           ctx.beginPath();
           ctx.moveTo(Math.cos(a) * rx * 1.02, Math.sin(a) * ry * 1.02);
-          ctx.lineTo(Math.cos(a) * rx * (tier >= 5 ? 1.72 : 1.55), Math.sin(a) * ry * (tier >= 5 ? 2.4 : 2.15));
+          ctx.lineTo(Math.cos(a) * rx * (tier >= 6 ? 1.82 : tier >= 5 ? 1.72 : 1.55), Math.sin(a) * ry * (tier >= 6 ? 2.55 : tier >= 5 ? 2.4 : 2.15));
           ctx.stroke();
         }
         if (tier >= 5) {

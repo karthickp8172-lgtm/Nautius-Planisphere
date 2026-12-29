@@ -379,6 +379,16 @@ body.mode-playing .title-screen {
   transform: translateY(-1px);
 }
 
+.master-link-btn.sanctum-link {
+  border-color: rgba(255, 158, 199, 0.56);
+  color: #ffd9ea;
+}
+
+.master-link-btn.sanctum-link:hover {
+  border-color: #ffe0ee;
+  box-shadow: 0 0 22px rgba(255, 158, 199, 0.36);
+}
+
 .lvl-pill.master-pill {
   color: #ffd982;
 }

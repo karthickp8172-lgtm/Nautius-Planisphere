@@ -79,6 +79,7 @@
         titleScreen: document.getElementById('titleScreen'),
         startBtn: document.getElementById('startGameBtn'),
         startMasterBtn: document.getElementById('startMasterBtn'),
+        startFinalBtn: document.getElementById('startFinalBtn'),
         titleAudioBtn: document.getElementById('titleAudioBtn'),
         gameHud: document.getElementById('gameHud'),
         sonarBtn: document.getElementById('sonarBtn'),
@@ -221,6 +222,9 @@
       this.els.startBtn.addEventListener('click', () => this.startGame(1));
       if (this.els.startMasterBtn) {
         this.els.startMasterBtn.addEventListener('click', () => this.startGame(5));
+      }
+      if (this.els.startFinalBtn) {
+        this.els.startFinalBtn.addEventListener('click', () => this.startGame(6));
       }
       this.els.menuBtn.addEventListener('click', () => this.returnToTitle());
 
@@ -648,7 +652,7 @@
     }
 
     _resetCountdown(levelNum) {
-      const limits = { 1: 60, 2: 95, 3: 125, 4: 180, 5: 120, 6: 135 };
+      const limits = { 1: 60, 2: 95, 3: 125, 4: 180, 5: 120, 6: 180 };
       this.timeLimit = limits[levelNum] || 60;
       this.timeRemaining = this.timeLimit;
       this.lastTickSec = Math.ceil(this.timeRemaining);
@@ -1079,7 +1083,7 @@
 
       if (pState.advancedStep && this.mode === 'playing') {
         const pzNext = this.planisphere.getPuzzleStatus();
-        const bonus = this.planisphere.levelIndex >= 4 ? 16 : this.planisphere.levelIndex === 3 ? 18 : 15;
+        const bonus = this.planisphere.levelIndex === 5 ? 20 : this.planisphere.levelIndex >= 4 ? 16 : this.planisphere.levelIndex === 3 ? 18 : 15;
         this.timeRemaining = Math.min(this.timeLimit, this.timeRemaining + bonus);
         this.lastTickSec = Math.ceil(this.timeRemaining);
         this._showTimeBonus(bonus);
@@ -1088,7 +1092,7 @@
         this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
         this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy - 20, 18, 70, 1.3);
         const manualNode = pzNext.nodes.find((ns) => ns.autoMode === 'manual');
-        const shiftHint = this.planisphere.levelIndex === 4 && manualNode ? ` · Patterns Shifted! ${manualNode.symbol} MANUAL` : '';
+        const shiftHint = this.planisphere.levelIndex >= 4 && manualNode ? ` · Patterns Shifted! ${manualNode.symbol} MANUAL` : '';
         this.showToast(`Phase ${pzNext.stepIndex + 1}/${pzNext.totalSteps} (+${bonus}s)${shiftHint}`);
       }
 
