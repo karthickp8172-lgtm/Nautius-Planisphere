@@ -112,6 +112,94 @@ body.mode-playing .vignette-overlay {
   50% { opacity: 1; }
 }
 
+/* Sunlit Underwater Lighting Transformation after Final Sky Portal opens */
+.sky-light-transform {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 72% 58% at 50% 6%, rgba(255, 244, 196, 0.52) 0%, rgba(92, 248, 232, 0.28) 44%, rgba(16, 128, 168, 0.14) 76%, rgba(0, 0, 0, 0) 100%),
+    linear-gradient(180deg, rgba(165, 248, 255, 0.18) 0%, rgba(56, 200, 218, 0.08) 55%, rgba(255, 216, 132, 0.12) 100%);
+  mix-blend-mode: screen;
+  transition: opacity 2.2s var(--ease-smooth);
+}
+
+.sky-light-transform.active {
+  opacity: 1;
+}
+
+/* Grand Finale Victory Screen */
+.victory-overlay {
+  align-items: flex-end;
+  padding-bottom: clamp(68px, 11vh, 110px);
+}
+
+.victory-card {
+  width: min(520px, calc(100vw - 32px));
+  border: 1.5px solid rgba(255, 224, 148, 0.85);
+  background: linear-gradient(180deg, rgba(12, 48, 66, 0.90) 0%, rgba(6, 26, 40, 0.94) 100%);
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.48),
+    0 0 58px rgba(84, 248, 234, 0.36),
+    0 0 92px rgba(255, 216, 128, 0.22),
+    inset 0 1px 0 rgba(255, 248, 220, 0.55);
+}
+
+.victory-badge {
+  background: rgba(255, 218, 128, 0.2);
+  border-color: rgba(255, 228, 152, 0.72);
+  color: #fff2c4;
+}
+
+.victory-title {
+  background: linear-gradient(180deg, #fffbe8 0%, #ffd882 48%, #76fff4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.victory-score-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 214, 128, 0.14), rgba(4, 16, 28, 0.65));
+  border: 1px solid rgba(255, 216, 128, 0.36);
+}
+
+.score-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.score-value {
+  font-family: var(--font-display);
+  font-size: clamp(32px, 4.2vw, 44px);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffe8a8;
+  text-shadow: 0 0 22px rgba(255, 208, 108, 0.55);
+}
+
+.rank-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: #06202a;
+  background: linear-gradient(90deg, #ffd882, #76fff4);
+}
+
 /* Subtle organic underwater noise/grain */
 .grain-overlay {
   position: fixed;

@@ -61,6 +61,8 @@
       this.depthWaves = new ns.CrushingDepthSystem(this.width, this.height);
       this.hazards = new ns.AbyssalHazards(this.width, this.height);
       this.finalChamber = new ns.FinalNautilusChamber(this.width, this.height);
+      this.guardian = new ns.MechanicalGuardian(this.width, this.height);
+      this.lightTransform = 0;
 
       this._cacheElements();
       this._handleResize();
@@ -143,6 +145,15 @@
         hullValue: document.getElementById('hullValue'),
         hullBarFill: document.getElementById('hullBarFill'),
         pressureAlertVignette: document.getElementById('pressureAlertVignette'),
+        skyLightTransform: document.getElementById('skyLightTransform'),
+        victoryScreen: document.getElementById('victoryScreen'),
+        finalScoreValue: document.getElementById('finalScoreValue'),
+        finalRankBadge: document.getElementById('finalRankBadge'),
+        vicTimeLeft: document.getElementById('vicTimeLeft'),
+        vicPeakPress: document.getElementById('vicPeakPress'),
+        vicTargets: document.getElementById('vicTargets'),
+        victoryReplayBtn: document.getElementById('victoryReplayBtn'),
+        victoryMenuBtn: document.getElementById('victoryMenuBtn'),
         alphaCtrl: document.querySelector('.ring-control.node-alpha'),
         betaCtrl: document.querySelector('.ring-control.node-beta'),
         gammaCtrl: document.querySelector('.ring-control.node-gamma'),
@@ -182,6 +193,7 @@
       if (this.depthWaves) this.depthWaves.resize(this.width, this.height);
       if (this.hazards) this.hazards.resize(this.width, this.height);
       if (this.finalChamber) this.finalChamber.resize(this.width, this.height);
+      if (this.guardian) this.guardian.resize(this.width, this.height);
     }
 
     _syncClutchUI() {
@@ -284,6 +296,12 @@
       }
       if (this.els.failedMenuBtn) {
         this.els.failedMenuBtn.addEventListener('click', () => this.returnToTitle());
+      }
+      if (this.els.victoryReplayBtn) {
+        this.els.victoryReplayBtn.addEventListener('click', () => this.selectLevel(1));
+      }
+      if (this.els.victoryMenuBtn) {
+        this.els.victoryMenuBtn.addEventListener('click', () => this.returnToTitle());
       }
       if (this.els.tutorialBtn) {
         this.els.tutorialBtn.addEventListener('click', () => this.showPressureTutorial());
@@ -561,6 +579,10 @@
       this.prevWaveZone = 'clear';
       if (this.depthWaves) this.depthWaves.reset();
       if (this.hazards) this.hazards.resetForLevel(initialLevel - 1);
+      if (this.guardian) this.guardian.reset();
+      this.lightTransform = 0;
+      if (this.els.skyLightTransform) this.els.skyLightTransform.classList.remove('active');
+      this.hideVictoryScreen();
       this._resetCountdown(initialLevel);
       this.planisphere.loadLevel(initialLevel);
       if (this.els.levelButtons) {
@@ -706,6 +728,10 @@
       this.prevWaveZone = 'clear';
       if (this.depthWaves) this.depthWaves.reset();
       if (this.hazards) this.hazards.resetForLevel(levelNum - 1);
+      if (this.guardian) this.guardian.reset();
+      this.lightTransform = 0;
+      if (this.els.skyLightTransform) this.els.skyLightTransform.classList.remove('active');
+      this.hideVictoryScreen();
       this._resetCountdown(levelNum);
       this.hideLevelComplete();
       this.hideChallengeFailed();
@@ -753,6 +779,41 @@
       this.els.levelCompleteOverlay.setAttribute('aria-hidden', 'true');
     }
 
+    computeFinalScore() {
+      const pz = this.planisphere.getPuzzleStatus();
+      const pi = this.planisphere.getPressureInfo();
+      const targetPts = pz.totalSteps * pz.nodeCount * 250;
+      const timePts = Math.round(Math.max(0, this.timeRemaining) * 35);
+      const pressurePts = pi.peakPct < 80 ? 3500 : pi.peakPct < 90 ? 2000 : 800;
+      const effPts = Math.max(0, 1500 - this.planisphere.movesCount * 15);
+      const total = targetPts + timePts + pressurePts + effPts;
+      const rank = total >= 11500 ? 'S+ · SOVEREIGN' : total >= 9500 ? 'S · NAVIGATOR' : total >= 7500 ? 'A · ASTRONOMER' : 'B · EXPLORER';
+      return { total, rank };
+    }
+
+    showVictoryScreen() {
+      if (!this.els.victoryScreen) return;
+      const pz = this.planisphere.getPuzzleStatus();
+      const pi = this.planisphere.getPressureInfo();
+      const { total, rank } = this.computeFinalScore();
+      const tSec = Math.ceil(Math.max(0, this.timeRemaining));
+      const mm = String(Math.floor(tSec / 60)).padStart(2, '0');
+      const ss = String(tSec % 60).padStart(2, '0');
+      if (this.els.finalScoreValue) this.els.finalScoreValue.textContent = total.toLocaleString('en-US');
+      if (this.els.finalRankBadge) this.els.finalRankBadge.textContent = rank;
+      if (this.els.vicTimeLeft) this.els.vicTimeLeft.textContent = `${mm}:${ss}`;
+      if (this.els.vicPeakPress) this.els.vicPeakPress.textContent = `${pi.peakPct}%`;
+      if (this.els.vicTargets) this.els.vicTargets.textContent = `${pz.totalSteps * pz.nodeCount} / ${pz.totalSteps * pz.nodeCount}`;
+      this.els.victoryScreen.classList.add('visible');
+      this.els.victoryScreen.setAttribute('aria-hidden', 'false');
+    }
+
+    hideVictoryScreen() {
+      if (!this.els.victoryScreen) return;
+      this.els.victoryScreen.classList.remove('visible');
+      this.els.victoryScreen.setAttribute('aria-hidden', 'true');
+    }
+
     showChallengeFailed() {
       if (!this.els.challengeFailedOverlay) return;
       const pz = this.planisphere.getPuzzleStatus();
@@ -785,7 +846,10 @@
       this.shakeTime = 0;
       this.hideLevelComplete();
       this.hideChallengeFailed();
+      this.hideVictoryScreen();
       this.hidePressureTutorial();
+      this.lightTransform = 0;
+      if (this.els.skyLightTransform) this.els.skyLightTransform.classList.remove('active');
       if (this.els.pressureAlertVignette) {
         this.els.pressureAlertVignette.classList.remove('warning', 'critical');
       }
@@ -1003,6 +1067,36 @@
         this.els.hazardStatusPill.className = 'wave-pill clear';
       }
 
+      // Update Ancient Mechanical Guardian inside the Final Nautilus Sanctum
+      const guardianActive = this.mode === 'playing' && this.planisphere.activeNodeCount === 5;
+      if (this.guardian) {
+        const gr = this.guardian.update(dt, this.time, guardianActive, this.planisphere, this.planisphere.puzzleSolved, this.planisphere.failed);
+        if (guardianActive && !this.planisphere.puzzleSolved && !this.planisphere.failed) {
+          if (gr.pressureAdd > 0) {
+            this.planisphere.pressureSurge = Math.min(0.45, this.planisphere.pressureSurge + gr.pressureAdd);
+          }
+          if (gr.jolt) {
+            this.shakeTime = Math.max(this.shakeTime, 0.42);
+            this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy, 18, 80, 1.4);
+          }
+          if (gr.event) {
+            if (gr.event.type === 'charge') {
+              this.audio.playGuardianHorn();
+              this.showToast(gr.event.kind === 'pulse' ? '⚠ Guardian Charging Pressure Pulse! Ready Vent (V)' : '⚠ Guardian Charging Surge Beam! Evade (F)');
+            } else if (gr.event.type === 'fire' && gr.event.kind === 'pulse') {
+              this.audio.playHazardHit('obstacle');
+            }
+          }
+        }
+      }
+
+      // Smooth underwater lighting transformation once Final Sanctum is completed
+      if (this.mode === 'playing' && this.planisphere.levelIndex === 5 && this.planisphere.puzzleSolved) {
+        this.lightTransform = Math.min(1, this.lightTransform + dt * 0.45);
+      } else {
+        this.lightTransform = Math.max(0, this.lightTransform - dt * 1.2);
+      }
+
       // Update subsystems
       this.env.update(dt);
       const pState = this.planisphere.update(dt, this.time, this.mode === 'playing', this.pointer, this.particles);
@@ -1099,7 +1193,14 @@
       if (pState.justSolved) {
         const pzDone = this.planisphere.getPuzzleStatus();
         const elapsed = Math.max(0, this.time - this.levelStartTime);
-        this.audio.playPortalActivated();
+        const isFinalVictory = this.planisphere.levelIndex === 5;
+        if (isFinalVictory) {
+          this.audio.playVictoryFanfare();
+          if (this.guardian) this.guardian.pacify();
+          if (this.els.skyLightTransform) this.els.skyLightTransform.classList.add('active');
+        } else {
+          this.audio.playPortalActivated();
+        }
         this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
         setTimeout(() => {
           this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
@@ -1110,14 +1211,15 @@
           }, 840);
         }
         this.planisphere.triggerVent(this.particles);
-        this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy - 40, 28, 100, 1.5);
-        this.showToast(`${pzDone.portalName} Activated!`);
+        this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy - 40, 32, 110, 1.6);
+        this.showToast(isFinalVictory ? '✦ Sky Portal Opened · Guardian Pacified!' : `${pzDone.portalName} Activated!`);
         clearTimeout(this.completeTimer);
         this.completeTimer = setTimeout(() => {
           if (this.mode === 'playing' && this.planisphere.puzzleSolved) {
-            this.showLevelComplete(elapsed);
+            if (isFinalVictory) this.showVictoryScreen();
+            else this.showLevelComplete(elapsed);
           }
-        }, 1450);
+        }, isFinalVictory ? 1900 : 1450);
       }
 
       // Live HUD Telemetry
@@ -1214,9 +1316,12 @@
         ctx.translate((Math.sin(this.time * 62) * s), (Math.cos(this.time * 55) * s * 0.8));
       }
 
-      // Final Chamber: render monumental ancient Nautilus spiral cathedral architecture!
+      // Final Chamber: render monumental ancient Nautilus spiral cathedral architecture & Mechanical Guardian!
       if (this.mode === 'playing' && this.planisphere.activeNodeCount === 5 && this.finalChamber) {
         this.finalChamber.drawBackdrop(ctx, this.time, px, py);
+        if (this.guardian) {
+          this.guardian.draw(ctx, this.time, this.lightTransform);
+        }
       } else {
         this.env.drawBackdrop(ctx, this.time, this.lightMode);
         this.env.drawGodRays(ctx, this.time, this.lightMode);

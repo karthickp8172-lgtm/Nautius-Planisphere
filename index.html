@@ -14,9 +14,10 @@
   <!-- Full-viewport 2D Game Canvas -->
   <canvas id="gameCanvas" aria-label="Nautilus Planisphere Abyssal Environment"></canvas>
 
-  <!-- Subtle atmospheric vignette, dynamic pressure alert wash & film grain -->
+  <!-- Subtle atmospheric vignette, pressure alert wash, sunlit sky transformation & film grain -->
   <div class="vignette-overlay" aria-hidden="true"></div>
   <div id="pressureAlertVignette" class="pressure-alert-vignette" aria-hidden="true"></div>
+  <div id="skyLightTransform" class="sky-light-transform" aria-hidden="true"></div>
   <div class="grain-overlay" aria-hidden="true"></div>
 
   <!-- ================================================================
@@ -465,6 +466,43 @@
         </div>
       </div>
     </div>
+
+    <!-- Grand Finale Victory Screen (after completing Nautilus Sanctum!) -->
+    <div id="victoryScreen" class="level-complete-overlay victory-overlay" aria-hidden="true">
+      <div class="complete-card victory-card">
+        <div class="complete-badge victory-badge">
+          <span class="pulse-dot"></span>
+          <span>GAME COMPLETE · SOVEREIGN ASCENSION</span>
+        </div>
+        <h2 class="complete-title victory-title">Nautilus Planisphere Restored</h2>
+        <p class="complete-desc">
+          You aligned all five interconnected star-wheels, balanced the chamber against the Ancient Guardian, and flooded the abyss with light from the open sky portal.
+        </p>
+        <div class="victory-score-wrap">
+          <span class="score-label">Final Score</span>
+          <span class="score-value" id="finalScoreValue">00,000</span>
+          <span class="rank-badge" id="finalRankBadge">S+ · SOVEREIGN</span>
+        </div>
+        <div class="complete-stats victory-stats">
+          <div class="cstat">
+            <span class="cstat-label">Time Left</span>
+            <span class="cstat-value cyan" id="vicTimeLeft">01:30</span>
+          </div>
+          <div class="cstat">
+            <span class="cstat-label">Peak Pressure</span>
+            <span class="cstat-value gold" id="vicPeakPress">64%</span>
+          </div>
+          <div class="cstat">
+            <span class="cstat-label">Alignments</span>
+            <span class="cstat-value cyan" id="vicTargets">20 / 20</span>
+          </div>
+        </div>
+        <div class="complete-actions">
+          <button id="victoryReplayBtn" class="complete-btn primary" type="button">Replay Game</button>
+          <button id="victoryMenuBtn" class="complete-btn secondary" type="button">Return to Menu</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Scripts (classic deferred order so file:// and http:// both work cleanly) -->
@@ -475,6 +513,7 @@
   <script defer src="js/depthGradients.js"></script>
   <script defer src="js/hazards.js"></script>
   <script defer src="js/finalChamber.js"></script>
+  <script defer src="js/guardian.js"></script>
   <script defer src="js/main.js"></script>
 </body>
 </html>

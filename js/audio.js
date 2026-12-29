@@ -548,6 +548,49 @@
         osc.stop(t + 0.48);
       });
     }
+
+    playGuardianHorn() {
+      if (!this.enabled || this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      [65.41, 98.0].forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const filt = this.ctx.createBiquadFilter();
+        const g = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f, now);
+        osc.frequency.exponentialRampToValueAtTime(f * 0.88, now + 1.2);
+        filt.type = 'lowpass';
+        filt.frequency.value = 280;
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(idx === 0 ? 0.14 : 0.08, now + 0.18);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 1.35);
+        osc.connect(filt);
+        filt.connect(g);
+        g.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 1.4);
+      });
+    }
+
+    playVictoryFanfare() {
+      if (!this.enabled || this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const chord = [261.63, 329.63, 392.0, 523.25, 659.25, 783.99, 1046.5, 1318.51];
+      chord.forEach((f, i) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = i < 4 ? 'triangle' : 'sine';
+        const t = now + i * 0.095;
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.095, t + 0.06);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 4.2);
+        osc.connect(g);
+        g.connect(this.masterGain);
+        osc.start(t);
+        osc.stop(t + 4.3);
+      });
+    }
   }
 
   ns.AbyssalAudio = AbyssalAudio;
