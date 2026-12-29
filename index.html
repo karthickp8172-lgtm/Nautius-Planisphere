@@ -166,6 +166,12 @@
         <span class="obj-chip beta" id="chipBeta">
           <span class="chip-mark" id="chipBetaMark">☾</span> <span id="chipBetaName">LYRA</span> · β
         </span>
+        <span class="obj-chip gamma" id="chipGamma">
+          <span class="chip-mark" id="chipGammaMark">✦</span> <span id="chipGammaName">PEGASUS</span> · γ
+        </span>
+        <span class="obj-chip delta" id="chipDelta">
+          <span class="chip-mark" id="chipDeltaMark">❖</span> <span id="chipDeltaName">CENTAURUS</span> · δ
+        </span>
       </div>
       <div class="obj-progress-track">
         <div class="obj-progress-fill" id="objProgressFill" style="width: 0%;"></div>
@@ -225,27 +231,37 @@
     <!-- Bottom Center: Diegetic Planisphere Control Dock -->
     <div class="hud-panel hud-dock">
       <div class="dock-section">
-        <span class="dock-label">Dual-Node Drive</span>
+        <span class="dock-label">Quad-Node Drive</span>
         <div class="ring-controls">
           <div class="ring-control node-alpha">
-            <button class="nudge-btn" type="button" data-target="node" data-node="0" data-dir="-1" title="Rotate Node α CCW">‹</button>
+            <button class="nudge-btn" type="button" data-target="node" data-node="0" data-dir="-1" title="Rotate Node α CCW (Q)">‹</button>
             <span class="ring-tag">α</span>
-            <button class="nudge-btn" type="button" data-target="node" data-node="0" data-dir="1" title="Rotate Node α CW">›</button>
+            <button class="nudge-btn" type="button" data-target="node" data-node="0" data-dir="1" title="Rotate Node α CW (E)">›</button>
+          </div>
+          <div class="ring-control node-beta">
+            <button class="nudge-btn" type="button" data-target="node" data-node="1" data-dir="-1" title="Rotate Node β CCW (J)">‹</button>
+            <span class="ring-tag">β</span>
+            <button class="nudge-btn" type="button" data-target="node" data-node="1" data-dir="1" title="Rotate Node β CW (L)">›</button>
+          </div>
+          <div class="ring-control node-gamma">
+            <button class="nudge-btn" type="button" data-target="node" data-node="2" data-dir="-1" title="Rotate Node γ CCW (U)">‹</button>
+            <span class="ring-tag">γ</span>
+            <button class="nudge-btn" type="button" data-target="node" data-node="2" data-dir="1" title="Rotate Node γ CW (O)">›</button>
+          </div>
+          <div class="ring-control node-delta">
+            <button class="nudge-btn" type="button" data-target="node" data-node="3" data-dir="-1" title="Rotate Node δ CCW ([)">‹</button>
+            <span class="ring-tag">δ</span>
+            <button class="nudge-btn" type="button" data-target="node" data-node="3" data-dir="1" title="Rotate Node δ CW (])">›</button>
           </div>
           <div class="ring-control hub-drive">
             <button class="nudge-btn" type="button" data-target="hub" data-dir="-1" title="Drive Central Hub CCW">‹</button>
             <span class="ring-tag">HUB</span>
             <button class="nudge-btn" type="button" data-target="hub" data-dir="1" title="Drive Central Hub CW">›</button>
           </div>
-          <div class="ring-control node-beta">
-            <button class="nudge-btn" type="button" data-target="node" data-node="1" data-dir="-1" title="Rotate Node β CCW">‹</button>
-            <span class="ring-tag">β</span>
-            <button class="nudge-btn" type="button" data-target="node" data-node="1" data-dir="1" title="Rotate Node β CW">›</button>
-          </div>
-          <button id="clutchToggleBtn" class="clutch-btn coupled" type="button" title="Toggle Coupled / Split Gear Drive (C)">
-            Coupled
+          <button id="clutchToggleBtn" class="clutch-btn split" type="button" title="Toggle Coupled / Split Gear Drive (C)">
+            Split
           </button>
-          <button id="layerToggleBtn" class="clutch-btn layer-wheel" type="button" title="Toggle Rotating Star-Wheel or Horizon Mask (Tab / W)">
+          <button id="layerToggleBtn" class="clutch-btn layer-wheel" type="button" title="Toggle Rotating Star-Wheel or Horizon Mask (W)">
             Wheel
           </button>
         </div>
@@ -288,11 +304,10 @@
 
     <!-- Bottom Right: Contextual Interaction Hints -->
     <div class="hud-hints">
-      <div class="hint-row"><kbd>Drag</kbd> / <kbd>Scroll</kbd> Rotate</div>
-      <div class="hint-row"><kbd>Q</kbd><kbd>E</kbd> Node α &nbsp;<kbd>Z</kbd><kbd>X</kbd> Mask</div>
-      <div class="hint-row"><kbd>J</kbd><kbd>L</kbd> Node β &nbsp;<kbd>,</kbd><kbd>.</kbd> Mask</div>
-      <div class="hint-row"><kbd>←</kbd><kbd>→</kbd> Selected &nbsp;<kbd>1-3</kbd> Focus</div>
-      <div class="hint-row"><kbd>C</kbd> Clutch &nbsp;<kbd>A</kbd> Sync</div>
+      <div class="hint-row"><kbd>Drag</kbd> / <kbd>Scroll</kbd> Rotate (+Shift Mask)</div>
+      <div class="hint-row"><kbd>Q</kbd><kbd>E</kbd> α &nbsp;<kbd>J</kbd><kbd>L</kbd> β &nbsp;<kbd>U</kbd><kbd>O</kbd> γ &nbsp;<kbd>[</kbd><kbd>]</kbd> δ</div>
+      <div class="hint-row"><kbd>1-5</kbd> Focus &nbsp;<kbd>←</kbd><kbd>→</kbd> Wheel &nbsp;<kbd>↑</kbd><kbd>↓</kbd> Mask</div>
+      <div class="hint-row"><kbd>V</kbd> Vent &nbsp;<kbd>B</kbd> EQ &nbsp;<kbd>C</kbd> Clutch &nbsp;<kbd>A</kbd> Sync</div>
     </div>
 
     <!-- Alignment Lock Notification Toast -->

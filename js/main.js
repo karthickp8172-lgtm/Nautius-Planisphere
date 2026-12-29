@@ -45,7 +45,7 @@
       this.audio = new ns.AbyssalAudio();
       this.particles = new ns.ParticleSystem(this.width, this.height);
       this.env = new ns.AbyssalEnvironment(this.width, this.height);
-      this.planisphere = new ns.TwoNodePlanisphere();
+      this.planisphere = new ns.FourNodePlanisphere();
 
       this._cacheElements();
       this._handleResize();
@@ -81,6 +81,12 @@
         chipBeta: document.getElementById('chipBeta'),
         chipBetaName: document.getElementById('chipBetaName'),
         chipBetaMark: document.getElementById('chipBetaMark'),
+        chipGamma: document.getElementById('chipGamma'),
+        chipGammaName: document.getElementById('chipGammaName'),
+        chipGammaMark: document.getElementById('chipGammaMark'),
+        chipDelta: document.getElementById('chipDelta'),
+        chipDeltaName: document.getElementById('chipDeltaName'),
+        chipDeltaMark: document.getElementById('chipDeltaMark'),
         levelCompleteOverlay: document.getElementById('levelCompleteOverlay'),
         completeBadgeText: document.getElementById('completeBadgeText'),
         completeTitle: document.getElementById('completeTitle'),
@@ -104,8 +110,10 @@
         hullValue: document.getElementById('hullValue'),
         hullBarFill: document.getElementById('hullBarFill'),
         alphaCtrl: document.querySelector('.ring-control.node-alpha'),
-        hubCtrl: document.querySelector('.ring-control.hub-drive'),
         betaCtrl: document.querySelector('.ring-control.node-beta'),
+        gammaCtrl: document.querySelector('.ring-control.node-gamma'),
+        deltaCtrl: document.querySelector('.ring-control.node-delta'),
+        hubCtrl: document.querySelector('.ring-control.hub-drive'),
         ballastSlider: document.getElementById('ballastSlider'),
         ballastTrimLabel: document.getElementById('ballastTrimLabel'),
         ballastAlphaTag: document.getElementById('ballastAlphaTag'),
@@ -319,12 +327,13 @@
           this.planisphere.pulseSymbol(symHit.nodeIdx, symHit.conIdx);
           const lvl = this.planisphere.getCurrentLevel();
           const stepPos = lvl.steps.findIndex((st) => (symHit.nodeIdx === 0 ? st.alpha : st.beta) === symHit.conIdx);
+        const name = this.planisphere.nodes[symHit.nodeIdx].symbol;
           const tag = stepPos === this.planisphere.stepIndex
             ? `Step ${stepPos + 1} Active Target`
             : stepPos !== -1
               ? (stepPos < this.planisphere.stepIndex ? `Step ${stepPos + 1} Completed` : `Sequence Step ${stepPos + 1}`)
               : 'Star Chart Symbol';
-          this.showToast(`${symHit.name} (${symHit.nodeIdx === 0 ? 'α' : 'β'}) · ${tag}`);
+          this.showToast(`${symHit.name} (${name}) · ${tag}`);
         }
 
         const res = this.planisphere.pointerDown(x, y, e.shiftKey);
@@ -417,16 +426,30 @@
           this.showToast(`Selected: ${sel === 'alpha' ? 'Node α · Solstice' : sel === 'beta' ? 'Node β · Abyssal' : 'Central Drive Hub'}`);
         } else if (k === '1') {
           this.planisphere.setSelectedTarget('alpha');
-          this.audio.playGearTick(0.92);
+          this.audio.playGearTick(0.88);
           this.showToast('Selected: Node α · Solstice');
         } else if (k === '2') {
+          this.planisphere.setSelectedTarget('beta');
+          this.audio.playGearTick(1.0);
+          this.showToast('Selected: Node β · Abyssal');
+        } else if (k === '3') {
+          this.planisphere.setSelectedTarget('gamma');
+          this.audio.playGearTick(1.12);
+          this.showToast('Selected: Node γ · Zenith');
+        } else if (k === '4') {
+          this.planisphere.setSelectedTarget('delta');
+          this.audio.playGearTick(1.24);
+          this.showToast('Selected: Node δ · Nadir');
+        } else if (k === '5') {
           this.planisphere.setSelectedTarget('hub');
           this.audio.playGearTick(1.05);
           this.showToast('Selected: Central Drive Hub');
-        } else if (k === '3') {
-          this.planisphere.setSelectedTarget('beta');
-          this.audio.playGearTick(1.18);
-          this.showToast('Selected: Node β · Abyssal');
+        } else if (k === 'u' || k === 'o') {
+          this.planisphere.spawnRipple('gamma');
+          this.audio.playGearTick(1.14);
+        } else if (k === '[' || k === ']') {
+          this.planisphere.spawnRipple('delta');
+          this.audio.playGearTick(1.26);
         } else if (k === 'a') {
           this.planisphere.alignAllNodes();
           this.audio.playGearTick(1.25);
@@ -540,11 +563,12 @@
       if (this.els.completeTitle) this.els.completeTitle.textContent = `${pz.portalName} Opened`;
       if (this.els.completeDesc) {
         this.els.completeDesc.textContent = pz.hasNextLevel
-          ? `All ${pz.totalSteps * 2} constellation targets locked in sequence. Advance to the next star-wheel challenge or inspect the portal.`
-          : 'All three abyssal sequences harmonized. The Astral Crown Super-Gate stands open across the deep!';
+          ? `All ${pz.totalSteps * 4} constellation targets locked across all 4 nodes. Advance to the next sequence or inspect the portal.`
+          : 'All 4 star-wheel nodes harmonized across every sequence! The Astral Crown Super-Gate stands open.';
       }
       if (this.els.completeTime) this.els.completeTime.textContent = `${mins}:${secs}`;
-      if (this.els.completeTargets) this.els.completeTargets.textContent = `${pz.totalSteps * 2} / ${pz.totalSteps * 2}`;
+      // Sync Level complete/failure counts to 4 nodes per sequence step
+      if (this.els.completeTargets) this.els.completeTargets.textContent = `${pz.totalSteps * 4} / ${pz.totalSteps * 4}`;
       if (this.els.completePortal) this.els.completePortal.textContent = `TIER ${pz.portalTier}`;
       if (this.els.nextLevelBtn) this.els.nextLevelBtn.style.display = pz.hasNextLevel ? 'inline-flex' : 'none';
       this.els.levelCompleteOverlay.classList.add('visible');
@@ -561,9 +585,9 @@
       if (!this.els.challengeFailedOverlay) return;
       const pz = this.planisphere.getPuzzleStatus();
       const pi = this.planisphere.getPressureInfo();
-      const locked = this.planisphere.completedConstellations[0].length + this.planisphere.completedConstellations[1].length;
+      const locked = this.planisphere.completedConstellations.reduce((s, arr) => s + arr.length, 0);
       if (this.els.failLevel) this.els.failLevel.textContent = `LEVEL ${pz.levelRoman}`;
-      if (this.els.failTargets) this.els.failTargets.textContent = `${locked} / ${pz.totalSteps * 2}`;
+      if (this.els.failTargets) this.els.failTargets.textContent = `${locked} / ${pz.totalSteps * 4}`;
       if (this.els.failPeak) this.els.failPeak.textContent = `${pi.peakPct}%`;
       this.els.challengeFailedOverlay.classList.add('visible');
       this.els.challengeFailedOverlay.setAttribute('aria-hidden', 'false');
@@ -671,16 +695,25 @@
         if (bWheelDir !== 0) this.planisphere.rotateNodeContinuous(1, bWheelDir, dt, 'wheel', fine);
         if (bMaskDir !== 0) this.planisphere.rotateNodeContinuous(1, bMaskDir, dt, 'mask', fine);
 
-        // Selected target arrow controls: ←/→ (wheel or hub), ↑/↓ (mask)
+        // Node γ dedicated keys: U/O (star-wheel)
+        const gWheelDir = (this.keys.has('o') ? 1 : 0) - (this.keys.has('u') ? 1 : 0);
+        if (gWheelDir !== 0) this.planisphere.rotateNodeContinuous(2, gWheelDir, dt, this.planisphere.controlLayer, fine);
+
+        // Node δ dedicated keys: [/] (star-wheel)
+        const dWheelDir = (this.keys.has(']') ? 1 : 0) - (this.keys.has('[') ? 1 : 0);
+        if (dWheelDir !== 0) this.planisphere.rotateNodeContinuous(3, dWheelDir, dt, this.planisphere.controlLayer, fine);
+
+        // Selected target arrow controls: ←/→ (active layer), ↑/↓ (mask)
         const arrowDir = (this.keys.has('arrowright') ? 1 : 0) - (this.keys.has('arrowleft') ? 1 : 0);
         const maskArrowDir = (this.keys.has('arrowup') ? 1 : 0) - (this.keys.has('arrowdown') ? 1 : 0);
         const sel = this.planisphere.selectedTarget;
+        const selIdx = { alpha: 0, beta: 1, gamma: 2, delta: 3 }[sel];
         if (arrowDir !== 0) {
           if (sel === 'hub') this.planisphere.rotateHubContinuous(arrowDir, dt, fine);
-          else this.planisphere.rotateNodeContinuous(sel === 'alpha' ? 0 : 1, arrowDir, dt, this.planisphere.controlLayer, fine);
+          else if (selIdx !== undefined) this.planisphere.rotateNodeContinuous(selIdx, arrowDir, dt, this.planisphere.controlLayer, fine);
         }
-        if (maskArrowDir !== 0 && sel !== 'hub') {
-          this.planisphere.rotateNodeContinuous(sel === 'alpha' ? 0 : 1, maskArrowDir, dt, 'mask', fine);
+        if (maskArrowDir !== 0 && selIdx !== undefined) {
+          this.planisphere.rotateNodeContinuous(selIdx, maskArrowDir, dt, 'mask', fine);
         }
       }
 
@@ -722,14 +755,14 @@
 
       if (pState.newlyLockedNode !== null && this.mode === 'playing') {
         const pzNow = this.planisphere.getPuzzleStatus();
-        const lockName = pState.newlyLockedNode === 0 ? pzNow.alpha.name : pzNow.beta.name;
-        this.audio.playNodeLock(pState.newlyLockedNode === 0 ? 1.0 : 1.26);
+        const nsInfo = pzNow.nodes[pState.newlyLockedNode];
+        this.audio.playNodeLock(0.9 + pState.newlyLockedNode * 0.14);
         this.particles.spawnBubbleBurst(
           this.planisphere.nodes[pState.newlyLockedNode].x,
           this.planisphere.nodes[pState.newlyLockedNode].y,
-          14, 48, 1.1
+          12, 42, 1.1
         );
-        this.showToast(`${lockName} (${pState.newlyLockedNode === 0 ? 'α' : 'β'}) Locked!`);
+        this.showToast(`${nsInfo.name} (${nsInfo.symbol}) Locked!`);
       }
 
       if (pState.advancedStep && this.mode === 'playing') {
@@ -737,7 +770,7 @@
         this.audio.playAlignmentChime();
         this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
         this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy - 20, 18, 70, 1.3);
-        this.showToast(`Step ${pzNext.stepIndex + 1}/${pzNext.totalSteps} · Now Align ${pzNext.alpha.name} (α) & ${pzNext.beta.name} (β)`);
+        this.showToast(`Step ${pzNext.stepIndex + 1}/${pzNext.totalSteps} · Align α/β/γ/δ targets`);
       }
 
       if (pState.justSolved) {
@@ -788,8 +821,10 @@
         if (this.els.alignmentReadout) this.els.alignmentReadout.textContent = String(this.planisphere.getSyncDeltaDeg()).padStart(3, '0');
 
         if (this.els.alphaCtrl) this.els.alphaCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'alpha');
-        if (this.els.hubCtrl) this.els.hubCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'hub');
         if (this.els.betaCtrl) this.els.betaCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'beta');
+        if (this.els.gammaCtrl) this.els.gammaCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'gamma');
+        if (this.els.deltaCtrl) this.els.deltaCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'delta');
+        if (this.els.hubCtrl) this.els.hubCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'hub');
 
         // Update Multi-Level Sequence Objective HUD chips, dots & progress bar
         const pz = this.planisphere.getPuzzleStatus();
@@ -802,6 +837,12 @@
         if (this.els.chipAlphaMark) this.els.chipAlphaMark.textContent = pz.alpha.locked ? '✓' : '☉';
         if (this.els.chipBeta) this.els.chipBeta.classList.toggle('locked', pz.beta.locked);
         if (this.els.chipBetaMark) this.els.chipBetaMark.textContent = pz.beta.locked ? '✓' : '☾';
+        if (this.els.chipGammaName) this.els.chipGammaName.textContent = pz.gamma.name;
+        if (this.els.chipGamma) this.els.chipGamma.classList.toggle('locked', pz.gamma.locked);
+        if (this.els.chipGammaMark) this.els.chipGammaMark.textContent = pz.gamma.locked ? '✓' : '✦';
+        if (this.els.chipDeltaName) this.els.chipDeltaName.textContent = pz.delta.name;
+        if (this.els.chipDelta) this.els.chipDelta.classList.toggle('locked', pz.delta.locked);
+        if (this.els.chipDeltaMark) this.els.chipDeltaMark.textContent = pz.delta.locked ? '✓' : '❖';
         if (this.els.objSeqDots) {
           const sig = `${pz.levelId}-${pz.stepIndex}-${pz.solved}`;
           if (this.els.objSeqDots.dataset.sig !== sig) {
@@ -962,22 +1003,16 @@
       ctx.stroke();
       ctx.restore();
 
-      // Blips matching Node α (amber) and Node β (cyan)
-      const n0 = this.planisphere.nodes[0];
-      const n1 = this.planisphere.nodes[1];
-      const b0x = c + Math.cos(n0.wheelAngle) * r * 0.56;
-      const b0y = c + Math.sin(n0.wheelAngle) * r * 0.56;
-      ctx.fillStyle = '#ffbf5c';
-      ctx.beginPath();
-      ctx.arc(b0x, b0y, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-
-      const b1x = c + Math.cos(n1.wheelAngle) * r * 0.56;
-      const b1y = c + Math.sin(n1.wheelAngle) * r * 0.56;
-      ctx.fillStyle = '#38f0e2';
-      ctx.beginPath();
-      ctx.arc(b1x, b1y, 3.2, 0, Math.PI * 2);
-      ctx.fill();
+      // Blips matching all 4 interconnected star-wheel nodes
+      const colors = ['#ffbf5c', '#38f0e2', '#c799ff', '#4ff59e'];
+      this.planisphere.nodes.forEach((n, i) => {
+        const bx = c + Math.cos(n.wheelAngle) * r * (0.42 + i * 0.11);
+        const by = c + Math.sin(n.wheelAngle) * r * (0.42 + i * 0.11);
+        ctx.fillStyle = this.planisphere.nodeLockState[i] ? '#ffffff' : colors[i];
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      });
 
       // Center hub blip
       ctx.fillStyle = this.planisphere.aligned ? '#ffffff' : '#f2d499';
