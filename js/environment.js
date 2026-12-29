@@ -104,8 +104,8 @@
         { x: width * 0.81, y: height * 0.54, r: minDim * 0.155, teeth: 18, speed: -0.085, alpha: 0.46, tone: 'dark' },
         { x: width * 0.81 - minDim * 0.20, y: height * 0.67, r: minDim * 0.088, teeth: 11, speed: 0.165, alpha: 0.50, tone: 'brass' },
         { x: width * 0.92, y: height * 0.34, r: minDim * 0.125, teeth: 15, speed: 0.068, alpha: 0.32, tone: 'dark' },
-        // Deep behind-planisphere ancient cogwheel silhouette
-        { x: width * 0.5, y: height * 0.5, r: minDim * 0.43, teeth: 32, speed: 0.022, alpha: 0.18, tone: 'silhouette' }
+        // Deep behind-planisphere ancient cogwheel silhouette (softened behind dual-node hub)
+        { x: width * 0.5, y: height * 0.5, r: minDim * 0.42, teeth: 32, speed: 0.02, alpha: 0.11, tone: 'silhouette' }
       ];
     }
 
@@ -369,11 +369,18 @@
       this._fillCliffWall(ctx, this.midLeftWall, '#04121d', 'rgba(42, 118, 134, 0.2)');
       this._fillCliffWall(ctx, this.midRightWall, '#04121d', 'rgba(42, 118, 134, 0.2)');
 
-      // 2. Heavy ballast conduits/pipes connecting trench flanks to central planisphere cradle
-      this._drawConduitPipe(ctx, w * 0.04, h * 0.43, cx - minDim * 0.27, cy - minDim * 0.05, time, ballastRatio);
-      this._drawConduitPipe(ctx, w * 0.03, h * 0.72, cx - minDim * 0.25, cy + minDim * 0.13, time + 1.3, ballastRatio);
-      this._drawConduitPipe(ctx, w * 0.96, h * 0.43, cx + minDim * 0.27, cy - minDim * 0.05, time + 0.7, ballastRatio);
-      this._drawConduitPipe(ctx, w * 0.97, h * 0.72, cx + minDim * 0.25, cy + minDim * 0.13, time + 2.1, ballastRatio);
+      // 2. Heavy ballast conduits/pipes connecting trench flanks to Node α (left) & Node β (right)
+      const nodesPos = planisphereState && planisphereState.getNodePositions ? planisphereState.getNodePositions() : null;
+      const aX = nodesPos ? nodesPos.alpha.x - nodesPos.alpha.r * 0.94 : cx - minDim * 0.34;
+      const aY = nodesPos ? nodesPos.alpha.y : cy;
+      const bX = nodesPos ? nodesPos.beta.x + nodesPos.beta.r * 0.94 : cx + minDim * 0.34;
+      const bY = nodesPos ? nodesPos.beta.y : cy;
+      const nR = nodesPos ? nodesPos.alpha.r : minDim * 0.18;
+
+      this._drawConduitPipe(ctx, w * 0.02, h * 0.40, aX, aY - nR * 0.25, time, ballastRatio, '255, 190, 92');
+      this._drawConduitPipe(ctx, w * 0.02, h * 0.72, aX, aY + nR * 0.34, time + 1.3, ballastRatio, '255, 190, 92');
+      this._drawConduitPipe(ctx, w * 0.98, h * 0.40, bX, bY - nR * 0.25, time + 0.7, ballastRatio, '56, 240, 226');
+      this._drawConduitPipe(ctx, w * 0.98, h * 0.72, bX, bY + nR * 0.34, time + 2.1, ballastRatio, '56, 240, 226');
 
       // 3. Hydraulic piston columns on left & right machinery bays
       this._drawPistonColumn(ctx, w * 0.245, h * 0.89, minDim * 0.26, time, 0);
@@ -620,7 +627,7 @@
       ctx.restore();
     }
 
-    _drawConduitPipe(ctx, x1, y1, x2, y2, time, ballastRatio) {
+    _drawConduitPipe(ctx, x1, y1, x2, y2, time, ballastRatio, pulseRgb = '56, 240, 226') {
       const mx = (x1 + x2) * 0.5;
       const my = (y1 + y2) * 0.5 + (y2 > y1 ? -32 : 24);
 
@@ -651,7 +658,7 @@
       ctx.stroke();
 
       // Animated pressurized glowing pulse flowing into the chamber
-      ctx.strokeStyle = `rgba(56, 240, 226, ${0.32 + ballastRatio * 0.45})`;
+      ctx.strokeStyle = `rgba(${pulseRgb}, ${0.32 + ballastRatio * 0.45})`;
       ctx.lineWidth = 3;
       ctx.setLineDash([14, 34]);
       ctx.lineDashOffset = -time * (36 + ballastRatio * 48);

@@ -114,19 +114,19 @@
       </div>
       <div class="telemetry-grid">
         <div class="metric">
-          <span class="metric-label">Depth</span>
-          <span class="metric-value"><span id="depthValue">4,218</span><small>m</small></span>
+          <span class="metric-label">Node α · Sol</span>
+          <span class="metric-value amber"><span id="nodeAlphaReadout">000</span><small>°</small></span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Node β · Aby</span>
+          <span class="metric-value accent"><span id="nodeBetaReadout">000</span><small>°</small></span>
         </div>
         <div class="metric">
           <span class="metric-label">Pressure</span>
           <span class="metric-value"><span id="pressureValue">422</span><small>ATM</small></span>
         </div>
         <div class="metric">
-          <span class="metric-label">Ballast</span>
-          <span class="metric-value"><span id="ballastReadout">52</span><small>%</small></span>
-        </div>
-        <div class="metric">
-          <span class="metric-label">Alignment</span>
+          <span class="metric-label">Sync Δ</span>
           <span class="metric-value accent"><span id="alignmentReadout">000</span><small>°</small></span>
         </div>
       </div>
@@ -197,23 +197,26 @@
     <!-- Bottom Center: Diegetic Planisphere Control Dock -->
     <div class="hud-panel hud-dock">
       <div class="dock-section">
-        <span class="dock-label">Planisphere Rings</span>
+        <span class="dock-label">Dual-Node Drive</span>
         <div class="ring-controls">
-          <div class="ring-control">
-            <button class="nudge-btn" type="button" data-ring="0" data-dir="-1" title="Rotate Outer Ring CCW">‹</button>
-            <span class="ring-tag">OUT</span>
-            <button class="nudge-btn" type="button" data-ring="0" data-dir="1" title="Rotate Outer Ring CW">›</button>
+          <div class="ring-control node-alpha">
+            <button class="nudge-btn" type="button" data-target="node" data-node="0" data-dir="-1" title="Rotate Node α CCW">‹</button>
+            <span class="ring-tag">α</span>
+            <button class="nudge-btn" type="button" data-target="node" data-node="0" data-dir="1" title="Rotate Node α CW">›</button>
           </div>
-          <div class="ring-control">
-            <button class="nudge-btn" type="button" data-ring="1" data-dir="-1" title="Rotate Middle Ring CCW">‹</button>
-            <span class="ring-tag">MID</span>
-            <button class="nudge-btn" type="button" data-ring="1" data-dir="1" title="Rotate Middle Ring CW">›</button>
+          <div class="ring-control hub-drive">
+            <button class="nudge-btn" type="button" data-target="hub" data-dir="-1" title="Drive Central Hub CCW">‹</button>
+            <span class="ring-tag">HUB</span>
+            <button class="nudge-btn" type="button" data-target="hub" data-dir="1" title="Drive Central Hub CW">›</button>
           </div>
-          <div class="ring-control">
-            <button class="nudge-btn" type="button" data-ring="2" data-dir="-1" title="Rotate Inner Ring CCW">‹</button>
-            <span class="ring-tag">INN</span>
-            <button class="nudge-btn" type="button" data-ring="2" data-dir="1" title="Rotate Inner Ring CW">›</button>
+          <div class="ring-control node-beta">
+            <button class="nudge-btn" type="button" data-target="node" data-node="1" data-dir="-1" title="Rotate Node β CCW">‹</button>
+            <span class="ring-tag">β</span>
+            <button class="nudge-btn" type="button" data-target="node" data-node="1" data-dir="1" title="Rotate Node β CW">›</button>
           </div>
+          <button id="clutchToggleBtn" class="clutch-btn coupled" type="button" title="Toggle Coupled / Split Gear Drive (C)">
+            Coupled
+          </button>
         </div>
       </div>
 
@@ -241,10 +244,11 @@
 
     <!-- Bottom Right: Contextual Interaction Hints -->
     <div class="hud-hints">
-      <div class="hint-row"><kbd>Drag</kbd> Rotate Rings</div>
+      <div class="hint-row"><kbd>Drag</kbd> Nodes / Hub</div>
+      <div class="hint-row"><kbd>C</kbd> Coupled / Split</div>
       <div class="hint-row"><kbd>Space</kbd> Sonar Ping</div>
       <div class="hint-row"><kbd>V</kbd> Vent Ballast</div>
-      <div class="hint-row"><kbd>A</kbd> Align Lock</div>
+      <div class="hint-row"><kbd>A</kbd> Sync Lock</div>
     </div>
 
     <!-- Alignment Lock Notification Toast -->

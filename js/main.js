@@ -1,5 +1,5 @@
 /* ==========================================================================
-   NAUTILUS PLANISPHERE — Main Engine Loop, Camera, Lighting & HUD Wiring
+   NAUTILUS PLANISPHERE — Main Engine Loop, Dual-Node Camera, Lighting & HUD
    ========================================================================== */
 (function (ns) {
   'use strict';
@@ -39,14 +39,14 @@
       this.audio = new ns.AbyssalAudio();
       this.particles = new ns.ParticleSystem(this.width, this.height);
       this.env = new ns.AbyssalEnvironment(this.width, this.height);
-      this.planisphere = new ns.ChamberBallastPlanisphere();
+      this.planisphere = new ns.TwoNodePlanisphere();
 
       this._cacheElements();
       this._handleResize();
       this._bindEvents();
 
-      // Seed a graceful opening ambient bubble veil
-      this.particles.spawnBubbleBurst(this.width * 0.5, this.height * 0.68, 18, 110, 0.85);
+      // Seed subtle opening bubbles behind the dual-node chamber
+      this.particles.spawnBubbleBurst(this.width * 0.5, this.height * 0.68, 18, 140, 0.85);
 
       this.lastFrame = performance.now();
       requestAnimationFrame((t) => this._loop(t));
@@ -63,10 +63,12 @@
         ventBtn: document.getElementById('ventBtn'),
         audioToggleBtn: document.getElementById('audioToggleBtn'),
         menuBtn: document.getElementById('menuBtn'),
+        clutchToggleBtn: document.getElementById('clutchToggleBtn'),
         ballastSlider: document.getElementById('ballastSlider'),
         ballastTrimLabel: document.getElementById('ballastTrimLabel'),
         ballastReadout: document.getElementById('ballastReadout'),
-        depthValue: document.getElementById('depthValue'),
+        nodeAlphaReadout: document.getElementById('nodeAlphaReadout'),
+        nodeBetaReadout: document.getElementById('nodeBetaReadout'),
         pressureValue: document.getElementById('pressureValue'),
         alignmentReadout: document.getElementById('alignmentReadout'),
         zoneStatus: document.getElementById('zoneStatus'),
@@ -91,16 +93,27 @@
       this.env.rebuild(this.width, this.height);
     }
 
+    _syncClutchUI() {
+      if (!this.els.clutchToggleBtn) return;
+      const coupled = this.planisphere.coupled;
+      this.els.clutchToggleBtn.textContent = coupled ? 'Coupled' : 'Split';
+      this.els.clutchToggleBtn.classList.toggle('coupled', coupled);
+      this.els.clutchToggleBtn.classList.toggle('split', !coupled);
+    }
+
+    _toggleClutch() {
+      const coupled = this.planisphere.toggleCoupled();
+      this._syncClutchUI();
+      this.audio.playGearTick(coupled ? 1.25 : 0.82);
+      this.showToast(coupled ? 'Gear Clutch Engaged · Nodes Coupled' : 'Gear Clutch Released · Independent Nodes');
+    }
+
     _bindEvents() {
       window.addEventListener('resize', () => this._handleResize());
 
-      // Start Game CTA
       this.els.startBtn.addEventListener('click', () => this.startGame());
-
-      // Return to Title Screen
       this.els.menuBtn.addEventListener('click', () => this.returnToTitle());
 
-      // Audio mute toggles
       const handleAudioToggle = () => {
         const muted = this.audio.toggleMute();
         this.els.body.classList.toggle('audio-muted', muted);
@@ -109,19 +122,19 @@
       this.els.titleAudioBtn.addEventListener('click', handleAudioToggle);
       this.els.audioToggleBtn.addEventListener('click', handleAudioToggle);
 
-      // Sonar Ping button
       this.els.sonarBtn.addEventListener('click', () => this.triggerSonar());
-
-      // Vent Ballast button
       this.els.ventBtn.addEventListener('click', () => this.triggerVent());
+
+      if (this.els.clutchToggleBtn) {
+        this.els.clutchToggleBtn.addEventListener('click', () => this._toggleClutch());
+      }
 
       // Ballast trim slider
       this.els.ballastSlider.addEventListener('input', (e) => {
         const pct = Number(e.target.value);
         this.planisphere.setBallast(pct / 100);
         this.els.ballastTrimLabel.textContent = `${pct}%`;
-        this.els.ballastReadout.textContent = `${pct}`;
-        // Ballast subtly adjusts equilibrium depth around 4,218m
+        if (this.els.ballastReadout) this.els.ballastReadout.textContent = `${pct}`;
         this.depth = Math.round(4140 + (pct / 100) * 165);
         this.audio.playGearTick(0.8 + (pct / 100) * 0.4);
       });
@@ -141,17 +154,23 @@
         });
       });
 
-      // Ring rotation nudge buttons
+      // Node α, Node β, and Central Drive Hub nudge buttons
       this.els.nudgeButtons.forEach((btn) => {
         btn.addEventListener('click', () => {
-          const ringIdx = Number(btn.dataset.ring);
+          const target = btn.dataset.target;
           const dir = Number(btn.dataset.dir);
-          this.planisphere.nudgeRing(ringIdx, dir);
-          this.audio.playGearTick(0.95 + ringIdx * 0.14);
+          if (target === 'hub') {
+            this.planisphere.nudgeHub(dir);
+            this.audio.playGearTick(1.08);
+          } else {
+            const nodeIdx = Number(btn.dataset.node);
+            this.planisphere.nudgeNode(nodeIdx, dir);
+            this.audio.playGearTick(nodeIdx === 0 ? 0.92 : 1.18);
+          }
         });
       });
 
-      // Pointer tracking, ring dragging & sonar clicks
+      // Pointer tracking, dual-node / hub dragging & sonar clicks
       this.canvas.addEventListener('pointermove', (e) => {
         const rect = this.canvas.getBoundingClientRect();
         this.pointer.x = e.clientX - rect.left;
@@ -161,10 +180,10 @@
         this.pointer.active = true;
 
         if (this.mode === 'playing') {
-          const hit = this.planisphere.pointerMove(this.pointer.x, this.pointer.y);
-          this.els.body.classList.toggle('hovering-ring', hit !== -1);
-          if (this.planisphere.draggingRing !== -1) {
-            this.audio.playGearTick(1.0 + this.planisphere.draggingRing * 0.1);
+          const state = this.planisphere.pointerMove(this.pointer.x, this.pointer.y);
+          this.els.body.classList.toggle('hovering-ring', state.hovering);
+          if (state.dragging) {
+            this.audio.playGearTick(state.target === 'alpha' ? 0.9 : state.target === 'beta' ? 1.15 : 1.02);
           }
         }
       });
@@ -182,13 +201,12 @@
         const y = e.clientY - rect.top;
 
         const res = this.planisphere.pointerDown(x, y);
-        if (res.type === 'ring') {
+        if (res.type === 'node' || res.type === 'hub') {
           this.els.body.classList.add('dragging-ring');
-          this.audio.playGearTick(1.1);
+          this.audio.playGearTick(res.type === 'hub' ? 1.05 : res.index === 0 ? 0.92 : 1.18);
         } else if (res.type === 'ballast') {
           this.triggerVent();
         } else {
-          // Clicking open abyss sends a subtle localized sonar ripple & bubble pop
           this.particles.triggerSonarWave(x, y, Math.min(this.width, this.height) * 0.48);
           this.particles.spawnBubbleBurst(x, y, 7, 10, 0.9);
           this.audio.playSonarPing(0.65);
@@ -196,8 +214,11 @@
       });
 
       window.addEventListener('pointerup', () => {
-        this.planisphere.pointerUp();
+        const res = this.planisphere.pointerUp();
         this.els.body.classList.remove('dragging-ring');
+        if (res && res.clickedHub && this.mode === 'playing') {
+          this._toggleClutch();
+        }
       });
 
       // Keyboard controls
@@ -214,10 +235,12 @@
           this.triggerSonar();
         } else if (e.key === 'v' || e.key === 'V') {
           this.triggerVent();
+        } else if (e.key === 'c' || e.key === 'C') {
+          this._toggleClutch();
         } else if (e.key === 'a' || e.key === 'A') {
-          this.planisphere.alignAllRings();
-          this.audio.playGearTick(1.3);
-          this.showToast('Calibrating Planisphere Rings…');
+          this.planisphere.alignAllNodes();
+          this.audio.playGearTick(1.25);
+          this.showToast('Synchronizing Dual Star-Wheels…');
         } else if (e.key === 'm' || e.key === 'M') {
           const muted = this.audio.toggleMute();
           this.els.body.classList.toggle('audio-muted', muted);
@@ -235,19 +258,18 @@
       this.els.body.classList.remove('mode-title');
       this.els.body.classList.add('mode-playing');
       this.els.gameHud.setAttribute('aria-hidden', 'false');
+      this._syncClutchUI();
 
-      // Unlock optional procedural Web Audio soundscape
       this.audio.unlock();
       this.audio.playSonarPing(1.0);
 
-      // Dramatic chamber awakening: ballast bubble burst + sonar wave
       setTimeout(() => {
         this.planisphere.triggerVent(this.particles);
         this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
         this.audio.playBallastVent();
       }, 280);
 
-      this.showToast('Planisphere Chamber Online · Drag Rings to Calibrate');
+      this.showToast('Dual-Node Planisphere Online · Drag Nodes or Hub');
     }
 
     returnToTitle() {
@@ -294,23 +316,20 @@
     }
 
     _update(dt) {
-      // Smooth parallax following cursor softly
-      const targetPx = (this.pointer.active ? -this.pointer.nx : Math.sin(this.time * 0.2) * 0.15) * 18;
-      const targetPy = (this.pointer.active ? -this.pointer.ny : Math.cos(this.time * 0.18) * 0.15) * 12;
+      // Gentle responsive parallax
+      const targetPx = (this.pointer.active ? -this.pointer.nx : Math.sin(this.time * 0.2) * 0.12) * 14;
+      const targetPy = (this.pointer.active ? -this.pointer.ny : Math.cos(this.time * 0.18) * 0.12) * 10;
       this.parallax.x += (targetPx - this.parallax.x) * Math.min(1, dt * 3.2);
       this.parallax.y += (targetPy - this.parallax.y) * Math.min(1, dt * 3.2);
 
-      // Smooth camera zoom between Title Screen and Active Play
       this.zoom += (this.targetZoom - this.zoom) * Math.min(1, dt * 2.4);
 
-      // Center planisphere position with subtle abyssal buoyancy bobbing
-      const minDim = Math.min(this.width, this.height);
-      const ballastOffset = (this.planisphere.ballastLevel - 0.5) * 28;
-      const bob = Math.sin(this.time * 0.85) * 5.5;
-      const planR = Math.max(115, Math.min(255, minDim * 0.295)) * this.zoom;
-      const cx = this.width * 0.5 + this.parallax.x * 0.65;
-      const cy = this.height * (this.mode === 'title' ? 0.505 : 0.465) + this.parallax.y * 0.65 + bob + ballastOffset;
-      this.planisphere.setLayout(cx, cy, planR);
+      // Position dual-node planisphere clearly DEAD CENTER of the screen
+      const ballastOffset = (this.planisphere.ballastLevel - 0.5) * 18;
+      const bob = Math.sin(this.time * 0.85) * 4.5;
+      const cx = this.width * 0.5 + this.parallax.x * 0.35;
+      const cy = this.height * (this.mode === 'title' ? 0.50 : 0.465) + this.parallax.y * 0.35 + bob + ballastOffset;
+      this.planisphere.setLayout(cx, cy, this.width, this.height, this.zoom);
 
       // Update subsystems
       this.env.update(dt);
@@ -321,23 +340,23 @@
         this.audio.playAlignmentChime();
         this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
         this.planisphere.triggerVent(this.particles);
-        this.showToast('Meridian Lock Achieved · Planisphere Harmonized');
+        this.showToast('Dual-Node Harmonic Sync Achieved');
       }
 
-      // Smooth HUD telemetry readout
+      // Live HUD Telemetry
       this.displayDepth += (this.depth - this.displayDepth) * Math.min(1, dt * 4);
       if (this.mode === 'playing') {
         const roundedDepth = Math.round(this.displayDepth);
-        this.els.depthValue.textContent = roundedDepth.toLocaleString('en-US');
-        this.els.pressureValue.textContent = String(Math.round(roundedDepth / 10));
-        const alignDeg = this.planisphere.getAlignmentDeg();
-        this.els.alignmentReadout.textContent = String(alignDeg).padStart(3, '0');
+        if (this.els.pressureValue) this.els.pressureValue.textContent = String(Math.round(roundedDepth / 10));
+        if (this.els.nodeAlphaReadout) this.els.nodeAlphaReadout.textContent = String(this.planisphere.getNodeDeg(0)).padStart(3, '0');
+        if (this.els.nodeBetaReadout) this.els.nodeBetaReadout.textContent = String(this.planisphere.getNodeDeg(1)).padStart(3, '0');
+        if (this.els.alignmentReadout) this.els.alignmentReadout.textContent = String(this.planisphere.getSyncDeltaDeg()).padStart(3, '0');
 
         if (this.planisphere.aligned) {
-          this.els.zoneStatus.textContent = 'LOCKED';
+          this.els.zoneStatus.textContent = 'SYNCED';
           this.els.zoneStatus.classList.add('aligned');
         } else {
-          this.els.zoneStatus.textContent = this.planisphere.ventTimer > 0 ? 'VENTING' : 'NOMINAL';
+          this.els.zoneStatus.textContent = this.planisphere.ventTimer > 0 ? 'VENTING' : this.planisphere.coupled ? 'COUPLED' : 'SPLIT';
           this.els.zoneStatus.classList.remove('aligned');
         }
       }
@@ -345,54 +364,31 @@
 
     _render() {
       const ctx = this.ctx;
-      const w = this.width;
-      const h = this.height;
       const px = this.parallax.x;
       const py = this.parallax.y;
 
-      // Layer 1: Deep abyssal ocean gradient + caustic surface glow
       this.env.drawBackdrop(ctx, this.time, this.lightMode);
-
-      // Layer 2: Volumetric god rays penetrating from above
       this.env.drawGodRays(ctx, this.time, this.lightMode);
-
-      // Layer 3: Far sunken arches, cliffs & drifting jellyfish
       this.env.drawFarArchitectureAndRidges(ctx, this.time, px, py);
-
-      // Layer 4: Thermal sediment plumes rising behind machinery
       this.particles.drawPlumes(ctx);
-
-      // Layer 5: Midground ancient machinery (gears, conduits, pistons, chains, lamps)
       this.env.drawMachinery(ctx, this.time, px, py, this.planisphere);
-
-      // Layer 6: Far bubbles floating behind the planisphere
       this.particles.drawBubbles(ctx, 'far');
-
-      // Layer 7: Sweeping bathysphere searchlight beams
       this._drawSearchlights(ctx);
 
-      // Layer 8: HERO — Central Chamber-Ballast Planisphere
+      // HERO CENTERPIECE: Two-Node Star-Wheel Planisphere & Central Rotation Mechanism
       this.planisphere.draw(ctx, this.time, this.lightMode);
 
-      // Layer 9: Expanding acoustic sonar waves
       this.particles.drawSonarWaves(ctx);
-
-      // Layer 10: Foreground dark trench seabed, thermal vents & swaying bioluminescent flora
       this.env.drawForegroundTrench(ctx, this.time, px, py);
-
-      // Layer 11: Glowing bioluminescent particles / marine snow
       this.particles.drawSpores(ctx, this.time, this.pointer, this.lightMode);
-
-      // Layer 12: Near foreground bubbles + pressurized vent bursts
       this.particles.drawBubbles(ctx, 'near');
 
-      // Layer 13: Subtle cursor illumination lamp during active play
       if (this.mode === 'playing' && this.pointer.active) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const r = this.lightMode === 'flood' ? 210 : 140;
+        const r = this.lightMode === 'flood' ? 210 : 135;
         const g = ctx.createRadialGradient(this.pointer.x, this.pointer.y, 0, this.pointer.x, this.pointer.y, r);
-        g.addColorStop(0, `rgba(110, 240, 245, ${this.lightMode === 'flood' ? 0.14 : 0.085})`);
+        g.addColorStop(0, `rgba(110, 240, 245, ${this.lightMode === 'flood' ? 0.14 : 0.08})`);
         g.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
@@ -405,19 +401,14 @@
     _drawSearchlights(ctx) {
       const w = this.width;
       const h = this.height;
-      const alphaScale = this.lightMode === 'flood' ? 1.8 : this.lightMode === 'biolume' ? 0.72 : 1.0;
+      const alphaScale = this.lightMode === 'flood' ? 1.7 : this.lightMode === 'biolume' ? 0.7 : 1.0;
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-
-      // Left sweeping spotlight from ancient bulkhead bay
       const lAngle = -0.22 + Math.sin(this.time * 0.34) * 0.24;
-      this._drawBeamCone(ctx, w * 0.245, h * 0.635, lAngle, w * 0.44, 0.22, 0.065 * alphaScale, '255, 212, 138');
-
-      // Right sweeping cyan inspection beam
+      this._drawBeamCone(ctx, w * 0.245, h * 0.635, lAngle, w * 0.44, 0.22, 0.06 * alphaScale, '255, 212, 138');
       const rAngle = Math.PI + 0.22 + Math.cos(this.time * 0.28 + 1.2) * 0.22;
-      this._drawBeamCone(ctx, w * 0.755, h * 0.635, rAngle, w * 0.44, 0.21, 0.068 * alphaScale, '88, 232, 242');
-
+      this._drawBeamCone(ctx, w * 0.755, h * 0.635, rAngle, w * 0.44, 0.21, 0.065 * alphaScale, '88, 232, 242');
       ctx.restore();
     }
 
@@ -452,7 +443,6 @@
 
       ctx.clearRect(0, 0, size, size);
 
-      // Background circle
       const bg = ctx.createRadialGradient(c, c, 2, c, c, r);
       bg.addColorStop(0, '#072431');
       bg.addColorStop(1, '#020b12');
@@ -461,7 +451,6 @@
       ctx.arc(c, c, r, 0, Math.PI * 2);
       ctx.fill();
 
-      // Concentric range rings
       ctx.strokeStyle = 'rgba(56, 240, 226, 0.22)';
       ctx.lineWidth = 1;
       [0.34, 0.66, 0.96].forEach((f) => {
@@ -470,7 +459,6 @@
         ctx.stroke();
       });
 
-      // Crosshair axes
       ctx.beginPath();
       ctx.moveTo(c - r, c);
       ctx.lineTo(c + r, c);
@@ -478,7 +466,6 @@
       ctx.lineTo(c, c + r);
       ctx.stroke();
 
-      // Rotating sweep wedge
       const sweepAng = (this.time * 1.4) % (Math.PI * 2);
       ctx.save();
       ctx.translate(c, c);
@@ -501,18 +488,29 @@
       ctx.stroke();
       ctx.restore();
 
-      // Echo blips synced softly to planisphere ring angles
-      this.planisphere.rings.forEach((ring, i) => {
-        const br = r * (0.34 + i * 0.24);
-        const bx = c + Math.cos(ring.angle - Math.PI / 2) * br;
-        const by = c + Math.sin(ring.angle - Math.PI / 2) * br;
-        ctx.fillStyle = this.planisphere.aligned ? '#ffe399' : '#38f0e2';
-        ctx.beginPath();
-        ctx.arc(bx, by, 2.8, 0, Math.PI * 2);
-        ctx.fill();
-      });
+      // Blips matching Node α (amber) and Node β (cyan)
+      const n0 = this.planisphere.nodes[0];
+      const n1 = this.planisphere.nodes[1];
+      const b0x = c + Math.cos(n0.wheelAngle) * r * 0.56;
+      const b0y = c + Math.sin(n0.wheelAngle) * r * 0.56;
+      ctx.fillStyle = '#ffbf5c';
+      ctx.beginPath();
+      ctx.arc(b0x, b0y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Outer brass rim
+      const b1x = c + Math.cos(n1.wheelAngle) * r * 0.56;
+      const b1y = c + Math.sin(n1.wheelAngle) * r * 0.56;
+      ctx.fillStyle = '#38f0e2';
+      ctx.beginPath();
+      ctx.arc(b1x, b1y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Center hub blip
+      ctx.fillStyle = this.planisphere.aligned ? '#ffffff' : '#f2d499';
+      ctx.beginPath();
+      ctx.arc(c, c, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.strokeStyle = 'rgba(218, 178, 108, 0.55)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
