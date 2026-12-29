@@ -30,6 +30,9 @@
         active: false
       };
       this.parallax = { x: 0, y: 0 };
+      this.panOffset = { x: 0, y: 0 };
+      this.targetPanOffset = { x: 0, y: 0 };
+      this.prevWaveZone = 'clear';
 
       this.depth = 4218;
       this.displayDepth = 4218;
@@ -46,6 +49,7 @@
       this.particles = new ns.ParticleSystem(this.width, this.height);
       this.env = new ns.AbyssalEnvironment(this.width, this.height);
       this.planisphere = new ns.FourNodePlanisphere();
+      this.depthWaves = new ns.CrushingDepthSystem(this.width, this.height);
 
       this._cacheElements();
       this._handleResize();
@@ -67,6 +71,8 @@
         gameHud: document.getElementById('gameHud'),
         sonarBtn: document.getElementById('sonarBtn'),
         ventBtn: document.getElementById('ventBtn'),
+        centerBtn: document.getElementById('centerBtn'),
+        waveStatusPill: document.getElementById('waveStatusPill'),
         audioToggleBtn: document.getElementById('audioToggleBtn'),
         menuBtn: document.getElementById('menuBtn'),
         clutchToggleBtn: document.getElementById('clutchToggleBtn'),
@@ -145,6 +151,7 @@
 
       this.particles.resize(this.width, this.height, false);
       this.env.rebuild(this.width, this.height);
+      if (this.depthWaves) this.depthWaves.resize(this.width, this.height);
     }
 
     _syncClutchUI() {
@@ -195,6 +202,9 @@
 
       this.els.sonarBtn.addEventListener('click', () => this.triggerSonar());
       this.els.ventBtn.addEventListener('click', () => this.triggerVent());
+      if (this.els.centerBtn) {
+        this.els.centerBtn.addEventListener('click', () => this.centerPlanisphere());
+      }
 
       if (this.els.clutchToggleBtn) {
         this.els.clutchToggleBtn.addEventListener('click', () => this._toggleClutch());
@@ -352,8 +362,10 @@
           this.audio.playGearTick(delta > 0 ? 1.12 : 0.84);
           this.showToast(`Chamber ${chamberIdx === 0 ? 'α' : 'β'} ${isUpper ? 'Filled' : 'Drained'} · ${Math.round(next * 100)}%`);
         } else {
-          this.particles.triggerSonarWave(x, y, Math.min(this.width, this.height) * 0.48);
-          this.particles.spawnBubbleBurst(x, y, 7, 10, 0.9);
+          // Clicking open abyssal water fires a sonar beacon AND smoothly repositions the planisphere there!
+          this.setPlanisphereTarget(x, y);
+          this.particles.triggerSonarWave(x, y, Math.min(this.width, this.height) * 0.42);
+          this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy, 10, 42, 1.0);
           this.audio.playSonarPing(0.65);
         }
       });
@@ -413,6 +425,8 @@
           this.triggerSonar();
         } else if (k === 'v') {
           this.triggerVent();
+        } else if (k === '0') {
+          this.centerPlanisphere();
         } else if (k === 'b') {
           this.equalizeChambers();
         } else if (k === 'c') {
@@ -490,6 +504,12 @@
       this.targetZoom = 1.0;
 
       // Initialize Level 1 playable constellation puzzle (Split drive, scrambled start)
+      this.panOffset.x = 0;
+      this.panOffset.y = 0;
+      this.targetPanOffset.x = 0;
+      this.targetPanOffset.y = 0;
+      this.prevWaveZone = 'clear';
+      if (this.depthWaves) this.depthWaves.reset();
       this.planisphere.resetLevel1Puzzle();
       this.levelStartTime = this.time;
       this.hideLevelComplete();
@@ -530,10 +550,32 @@
       this.els.pressureTutorial.setAttribute('aria-hidden', 'true');
     }
 
+    setPlanisphereTarget(screenX, screenY) {
+      const baseCx = this.width * 0.5;
+      const baseCy = this.height * 0.465;
+      const maxX = Math.max(90, this.width * 0.30);
+      const maxY = Math.max(60, this.height * 0.21);
+      this.targetPanOffset.x = Math.max(-maxX, Math.min(maxX, screenX - baseCx));
+      this.targetPanOffset.y = Math.max(-maxY, Math.min(maxY, screenY - baseCy));
+    }
+
+    centerPlanisphere() {
+      this.targetPanOffset.x = 0;
+      this.targetPanOffset.y = 0;
+      this.audio.playGearTick(1.0);
+      this.showToast('Planisphere Centered');
+    }
+
     selectLevel(levelNum) {
       clearTimeout(this.completeTimer);
       clearTimeout(this.failTimer);
       this.shakeTime = 0;
+      this.panOffset.x = 0;
+      this.panOffset.y = 0;
+      this.targetPanOffset.x = 0;
+      this.targetPanOffset.y = 0;
+      this.prevWaveZone = 'clear';
+      if (this.depthWaves) this.depthWaves.reset();
       this.hideLevelComplete();
       this.hideChallengeFailed();
       this.planisphere.loadLevel(levelNum);
@@ -672,16 +714,52 @@
 
       this.zoom += (this.targetZoom - this.zoom) * Math.min(1, dt * 2.4);
 
-      // Position dual-node planisphere clearly DEAD CENTER of the screen
+      // Smooth glide interpolation toward repositioned target coordinate
+      this.panOffset.x += (this.targetPanOffset.x - this.panOffset.x) * Math.min(1, dt * 4.5);
+      this.panOffset.y += (this.targetPanOffset.y - this.panOffset.y) * Math.min(1, dt * 4.5);
+
+      // Position four-node planisphere centered + smooth player pan offset
       const ballastOffset = (this.planisphere.ballastLevel - 0.5) * 18;
       const bob = Math.sin(this.time * 0.85) * 4.5;
-      const cx = this.width * 0.5 + this.parallax.x * 0.35;
-      const cy = this.height * (this.mode === 'title' ? 0.50 : 0.465) + this.parallax.y * 0.35 + bob + ballastOffset;
+      const cx = this.width * 0.5 + this.parallax.x * 0.35 + (this.mode === 'playing' ? this.panOffset.x : 0);
+      const cy = this.height * (this.mode === 'title' ? 0.50 : 0.465) + this.parallax.y * 0.35 + bob + ballastOffset + (this.mode === 'playing' ? this.panOffset.y : 0);
       this.planisphere.setLayout(cx, cy, this.width, this.height, this.zoom);
 
-      // Continuous silky keyboard rotation with Shift micro-precision
+      // Update active crushing depth gradients & measure compression on Hub / Nodes
+      this.depthWaves.update(dt, this.time, this.mode === 'playing', this.planisphere.levelIndex, this.planisphere.puzzleSolved, this.planisphere.failed);
+      const waveExp = this.depthWaves.computeExposure(this.planisphere);
+      this.planisphere.waveExposure = this.mode === 'playing' ? waveExp.level : 0;
+
+      if (this.mode === 'playing' && !this.planisphere.failed && !this.planisphere.puzzleSolved) {
+        if (waveExp.zone === 'crushing' && this.prevWaveZone !== 'crushing') {
+          this.audio.playPressureAlert();
+          this.showToast('⚠ Crushing Depth Wave! Click open water or Shift+Arrows to evade');
+        }
+        this.prevWaveZone = waveExp.zone;
+        if (this.els.waveStatusPill) {
+          this.els.waveStatusPill.textContent = waveExp.zone === 'crushing' ? 'CRUSHING!' : waveExp.zone === 'warning' ? 'PROXIMITY' : 'CLEAR';
+          this.els.waveStatusPill.className = `wave-pill ${waveExp.zone}`;
+        }
+      } else if (this.els.waveStatusPill) {
+        this.els.waveStatusPill.textContent = 'CLEAR';
+        this.els.waveStatusPill.className = 'wave-pill clear';
+      }
+
+      // Smooth repositioning via Shift+Arrows to evade incoming crushing depth gradients
       if (this.mode === 'playing' && !this.planisphere.failed && this.keys.size > 0) {
         const fine = this.keys.has('shift') ? 0.35 : 1.0;
+
+        if (this.keys.has('shift')) {
+          const moveSpeed = 300;
+          const mx = (this.keys.has('arrowright') ? 1 : 0) - (this.keys.has('arrowleft') ? 1 : 0);
+          const my = (this.keys.has('arrowdown') ? 1 : 0) - (this.keys.has('arrowup') ? 1 : 0);
+          if (mx !== 0 || my !== 0) {
+            const maxX = Math.max(90, this.width * 0.30);
+            const maxY = Math.max(60, this.height * 0.21);
+            this.targetPanOffset.x = Math.max(-maxX, Math.min(maxX, this.targetPanOffset.x + mx * moveSpeed * dt));
+            this.targetPanOffset.y = Math.max(-maxY, Math.min(maxY, this.targetPanOffset.y + my * moveSpeed * dt));
+          }
+        }
 
         // Node α dedicated keys: Q/E (star-wheel), Z/X (horizon mask)
         const aWheelDir = (this.keys.has('e') ? 1 : 0) - (this.keys.has('q') ? 1 : 0);
@@ -703,9 +781,9 @@
         const dWheelDir = (this.keys.has(']') ? 1 : 0) - (this.keys.has('[') ? 1 : 0);
         if (dWheelDir !== 0) this.planisphere.rotateNodeContinuous(3, dWheelDir, dt, this.planisphere.controlLayer, fine);
 
-        // Selected target arrow controls: ←/→ (active layer), ↑/↓ (mask)
-        const arrowDir = (this.keys.has('arrowright') ? 1 : 0) - (this.keys.has('arrowleft') ? 1 : 0);
-        const maskArrowDir = (this.keys.has('arrowup') ? 1 : 0) - (this.keys.has('arrowdown') ? 1 : 0);
+        // Selected target arrow controls (when NOT gliding with Shift+Arrows)
+        const arrowDir = this.keys.has('shift') ? 0 : (this.keys.has('arrowright') ? 1 : 0) - (this.keys.has('arrowleft') ? 1 : 0);
+        const maskArrowDir = this.keys.has('shift') ? 0 : (this.keys.has('arrowup') ? 1 : 0) - (this.keys.has('arrowdown') ? 1 : 0);
         const sel = this.planisphere.selectedTarget;
         const selIdx = { alpha: 0, beta: 1, gamma: 2, delta: 3 }[sel];
         if (arrowDir !== 0) {
@@ -883,8 +961,17 @@
       this.particles.drawBubbles(ctx, 'far');
       this._drawSearchlights(ctx);
 
-      // HERO CENTERPIECE: Two-Node Star-Wheel Planisphere & Central Rotation Mechanism
+      // ACTIVE CRUSHING DEPTH GRADIENTS sweeping across different sections of the screen
+      if (this.mode === 'playing') {
+        this.depthWaves.draw(ctx, this.time);
+      }
+
+      // HERO CENTERPIECE: Four-Node Star-Wheel Planisphere & Central Pressure Hub
       this.planisphere.draw(ctx, this.time, this.lightMode, this.mode === 'playing');
+
+      if (this.mode === 'playing') {
+        this.depthWaves.drawExposureWarnings(ctx, this.planisphere, this.time);
+      }
 
       // LEVEL 1-3 REWARD: Glowing Sky Portal ascending above the central hub once solved
       if (this.mode === 'playing') {

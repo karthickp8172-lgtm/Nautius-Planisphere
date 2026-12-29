@@ -139,6 +139,10 @@
           <div class="hull-bar-fill" id="hullBarFill" style="width: 100%;"></div>
         </div>
       </div>
+      <div class="wave-status-row">
+        <span class="wave-status-label">Depth Wave</span>
+        <span class="wave-pill clear" id="waveStatusPill">CLEAR</span>
+      </div>
     </aside>
 
     <!-- Top Center: Multi-Level Constellation Sequence Objective Banner -->
@@ -198,6 +202,9 @@
           <circle cx="17" cy="5.5" r="1.2"></circle>
         </svg>
         <span>Vent</span>
+      </button>
+      <button id="centerBtn" class="hud-btn" type="button" title="Re-center Planisphere (0)">
+        <span>Center</span>
       </button>
       <button id="tutorialBtn" class="hud-btn icon-only" type="button" title="Pressure System Guide (?)" aria-label="Pressure System Guide">
         <span class="btn-qmark">?</span>
@@ -307,7 +314,8 @@
       <div class="hint-row"><kbd>Drag</kbd> / <kbd>Scroll</kbd> Rotate (+Shift Mask)</div>
       <div class="hint-row"><kbd>Q</kbd><kbd>E</kbd> α &nbsp;<kbd>J</kbd><kbd>L</kbd> β &nbsp;<kbd>U</kbd><kbd>O</kbd> γ &nbsp;<kbd>[</kbd><kbd>]</kbd> δ</div>
       <div class="hint-row"><kbd>1-5</kbd> Focus &nbsp;<kbd>←</kbd><kbd>→</kbd> Wheel &nbsp;<kbd>↑</kbd><kbd>↓</kbd> Mask</div>
-      <div class="hint-row"><kbd>V</kbd> Vent &nbsp;<kbd>B</kbd> EQ &nbsp;<kbd>C</kbd> Clutch &nbsp;<kbd>A</kbd> Sync</div>
+      <div class="hint-row"><kbd>Click Abyss</kbd> Reposition &nbsp;<kbd>0</kbd> Center</div>
+      <div class="hint-row"><kbd>Shift+Arrows</kbd> Glide &nbsp;<kbd>V</kbd> Vent &nbsp;<kbd>B</kbd> EQ</div>
     </div>
 
     <!-- Alignment Lock Notification Toast -->
@@ -423,6 +431,7 @@
   <script defer src="js/particles.js"></script>
   <script defer src="js/environment.js"></script>
   <script defer src="js/planisphere.js"></script>
+  <script defer src="js/depthGradients.js"></script>
   <script defer src="js/main.js"></script>
 </body>
 </html>

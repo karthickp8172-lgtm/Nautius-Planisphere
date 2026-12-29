@@ -230,6 +230,7 @@
       this.pressureVel = 0;
       this.pressureSurge = 0;
       this.pressureZone = 'safe';
+      this.waveExposure = 0; // 0..1 active crushing depth gradient compression on planisphere
       this.instability = 0;
       this.overloadProgress = 0;
       this.failed = false;
@@ -380,6 +381,7 @@
       this.pressureVel = 0;
       this.pressureSurge = 0;
       this.pressureZone = 'safe';
+      this.waveExposure = 0;
       this.pressureDriver = 'balanced';
       this.instability = 0;
       this.overloadProgress = 0;
@@ -915,11 +917,13 @@
       const imbalanceStress = imbalance > 0.18 ? (imbalance - 0.18) * 0.35 : 0;
       const trimNorm = Math.max(0, Math.min(1, (this.ballastLevel - 0.1) / 0.85));
       const basePressure = 0.16 + Math.pow(trimNorm, 1.35) * 0.82;
+      const wavePressure = !this.puzzleSolved ? this.waveExposure * 0.56 : 0;
       const ventRelief = this.ventTimer > 0 ? -0.26 * Math.min(1, this.ventTimer) : 0;
-      const targetPressure = this.puzzleSolved ? 0.34 : Math.max(0.08, Math.min(0.99, basePressure + this.pressureSurge + imbalanceStress + ventRelief));
+      const targetPressure = this.puzzleSolved ? 0.34 : Math.max(0.08, Math.min(0.99, basePressure + this.pressureSurge + imbalanceStress + wavePressure + ventRelief));
       this.pressure = targetPressure;
 
-      if (this.ventTimer > 0.1) this.pressureDriver = 'venting';
+      if (this.waveExposure > 0.28 && !this.puzzleSolved) this.pressureDriver = 'wave';
+      else if (this.ventTimer > 0.1) this.pressureDriver = 'venting';
       else if (spinActivity > 0.45 && !this.puzzleSolved) this.pressureDriver = 'rotating';
       else if (this.ballastAdjustTimer > 0.05) this.pressureDriver = this.ballastAdjustDir > 0 ? 'ballast-up' : 'ballast-down';
       else if (imbalance > 0.20 && !this.puzzleSolved) this.pressureDriver = 'imbalanced';
@@ -1496,7 +1500,7 @@
 
       ctx.fillStyle = zoneColor;
       ctx.font = `700 ${Math.max(6, Math.round(H * 0.115))}px "JetBrains Mono", monospace`;
-      const lbl = this.failed ? 'RUPTURE' : info.zone === 'critical' ? `${((1 - info.overload) * 2.2).toFixed(1)}s` : this.coupled ? 'COUPLED' : info.zone.toUpperCase();
+      const lbl = this.failed ? 'RUPTURE' : info.driver === 'wave' ? 'WAVE +P' : info.zone === 'critical' ? `${((1 - info.overload) * 2.2).toFixed(1)}s` : this.coupled ? 'COUPLED' : info.zone.toUpperCase();
       ctx.fillText(lbl, 0, H * 0.50);
 
       ctx.restore();

@@ -1515,6 +1515,54 @@ body.mode-playing .game-hud {
   box-shadow: 0 0 22px rgba(255, 78, 82, 0.36);
 }
 
+/* Live Crushing Depth Wave Status Row */
+.wave-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(204, 157, 88, 0.16);
+}
+
+.wave-status-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.wave-pill {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  transition: all 0.25s ease;
+}
+
+.wave-pill.clear {
+  color: #7efce0;
+  background: rgba(47, 232, 190, 0.12);
+  border: 1px solid rgba(47, 232, 190, 0.35);
+}
+
+.wave-pill.warning {
+  color: #ffd57c;
+  background: rgba(255, 190, 66, 0.18);
+  border: 1px solid rgba(255, 190, 66, 0.55);
+}
+
+.wave-pill.crushing {
+  color: #ffccd0;
+  background: rgba(255, 62, 68, 0.28);
+  border: 1px solid rgba(255, 102, 108, 0.85);
+  box-shadow: 0 0 12px rgba(255, 62, 68, 0.52);
+  animation: pulseDot 0.9s ease-in-out infinite;
+}
+
 /* Ballast slider */
 .dock-ballast {
   min-width: 138px;
