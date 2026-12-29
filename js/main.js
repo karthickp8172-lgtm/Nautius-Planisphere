@@ -34,6 +34,7 @@
       this.depth = 4218;
       this.displayDepth = 4218;
       this.toastTimer = null;
+      this.keys = new Set();
 
       // Subsystems
       this.audio = new ns.AbyssalAudio();
@@ -64,6 +65,10 @@
         audioToggleBtn: document.getElementById('audioToggleBtn'),
         menuBtn: document.getElementById('menuBtn'),
         clutchToggleBtn: document.getElementById('clutchToggleBtn'),
+        layerToggleBtn: document.getElementById('layerToggleBtn'),
+        alphaCtrl: document.querySelector('.ring-control.node-alpha'),
+        hubCtrl: document.querySelector('.ring-control.hub-drive'),
+        betaCtrl: document.querySelector('.ring-control.node-beta'),
         ballastSlider: document.getElementById('ballastSlider'),
         ballastTrimLabel: document.getElementById('ballastTrimLabel'),
         ballastReadout: document.getElementById('ballastReadout'),
@@ -101,9 +106,26 @@
       this.els.clutchToggleBtn.classList.toggle('split', !coupled);
     }
 
+    _syncLayerUI() {
+      if (!this.els.layerToggleBtn) return;
+      const isMask = this.planisphere.controlLayer === 'mask';
+      this.els.layerToggleBtn.textContent = isMask ? 'Mask' : 'Wheel';
+      this.els.layerToggleBtn.classList.toggle('layer-mask', isMask);
+      this.els.layerToggleBtn.classList.toggle('layer-wheel', !isMask);
+    }
+
+    _toggleLayer() {
+      const next = this.planisphere.controlLayer === 'wheel' ? 'mask' : 'wheel';
+      this.planisphere.setControlLayer(next);
+      this._syncLayerUI();
+      this.audio.playGearTick(next === 'mask' ? 1.32 : 0.94);
+      this.showToast(next === 'mask' ? 'Control Layer: Horizon Masks' : 'Control Layer: Star-Wheels');
+    }
+
     _toggleClutch() {
       const coupled = this.planisphere.toggleCoupled();
       this._syncClutchUI();
+      this._syncLayerUI();
       this.audio.playGearTick(coupled ? 1.25 : 0.82);
       this.showToast(coupled ? 'Gear Clutch Engaged · Nodes Coupled' : 'Gear Clutch Released · Independent Nodes');
     }
@@ -127,6 +149,9 @@
 
       if (this.els.clutchToggleBtn) {
         this.els.clutchToggleBtn.addEventListener('click', () => this._toggleClutch());
+      }
+      if (this.els.layerToggleBtn) {
+        this.els.layerToggleBtn.addEventListener('click', () => this._toggleLayer());
       }
 
       // Ballast trim slider
@@ -200,7 +225,7 @@
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
 
-        const res = this.planisphere.pointerDown(x, y);
+        const res = this.planisphere.pointerDown(x, y, e.shiftKey);
         if (res.type === 'node' || res.type === 'hub') {
           this.els.body.classList.add('dragging-ring');
           this.audio.playGearTick(res.type === 'hub' ? 1.05 : res.index === 0 ? 0.92 : 1.18);
@@ -213,6 +238,19 @@
         }
       });
 
+      // Smooth mouse wheel rotation over either node or central hub (Shift toggles Wheel/Mask)
+      this.canvas.addEventListener('wheel', (e) => {
+        if (this.mode !== 'playing') return;
+        const rect = this.canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const res = this.planisphere.applyWheelDelta(x, y, e.deltaY, e.shiftKey);
+        if (res) {
+          e.preventDefault();
+          this.audio.playGearTick(res.target === 'alpha' ? 0.92 : res.target === 'beta' ? 1.18 : 1.05);
+        }
+      }, { passive: false });
+
       window.addEventListener('pointerup', () => {
         const res = this.planisphere.pointerUp();
         this.els.body.classList.remove('dragging-ring');
@@ -221,8 +259,9 @@
         }
       });
 
-      // Keyboard controls
+      // Smooth hold-to-rotate keyboard state + instant shortcut triggers
       window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
         if (this.mode !== 'playing') {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
@@ -230,23 +269,71 @@
           }
           return;
         }
-        if (e.key === ' ') {
+
+        this.keys.add(k);
+
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === ' ') {
           e.preventDefault();
+        }
+
+        if (e.repeat) return;
+
+        if (e.key === ' ') {
           this.triggerSonar();
-        } else if (e.key === 'v' || e.key === 'V') {
+        } else if (k === 'v') {
           this.triggerVent();
-        } else if (e.key === 'c' || e.key === 'C') {
+        } else if (k === 'c') {
           this._toggleClutch();
-        } else if (e.key === 'a' || e.key === 'A') {
+        } else if (k === 'w') {
+          this._toggleLayer();
+        } else if (e.key === 'Tab') {
+          e.preventDefault();
+          const sel = this.planisphere.cycleSelectedTarget();
+          this.audio.playGearTick(1.12);
+          this.showToast(`Selected: ${sel === 'alpha' ? 'Node α · Solstice' : sel === 'beta' ? 'Node β · Abyssal' : 'Central Drive Hub'}`);
+        } else if (k === '1') {
+          this.planisphere.setSelectedTarget('alpha');
+          this.audio.playGearTick(0.92);
+          this.showToast('Selected: Node α · Solstice');
+        } else if (k === '2') {
+          this.planisphere.setSelectedTarget('hub');
+          this.audio.playGearTick(1.05);
+          this.showToast('Selected: Central Drive Hub');
+        } else if (k === '3') {
+          this.planisphere.setSelectedTarget('beta');
+          this.audio.playGearTick(1.18);
+          this.showToast('Selected: Node β · Abyssal');
+        } else if (k === 'a') {
           this.planisphere.alignAllNodes();
           this.audio.playGearTick(1.25);
           this.showToast('Synchronizing Dual Star-Wheels…');
-        } else if (e.key === 'm' || e.key === 'M') {
+        } else if (k === 'm') {
           const muted = this.audio.toggleMute();
           this.els.body.classList.toggle('audio-muted', muted);
         } else if (e.key === 'Escape') {
+          this.keys.clear();
           this.returnToTitle();
+        } else if (k === 'q' || k === 'e') {
+          this.planisphere.spawnRipple('alpha');
+          this.audio.playGearTick(0.92);
+        } else if (k === 'z' || k === 'x') {
+          this.planisphere.spawnRipple('alpha');
+          this.audio.playGearTick(1.24);
+        } else if (k === 'j' || k === 'l') {
+          this.planisphere.spawnRipple('beta');
+          this.audio.playGearTick(1.15);
+        } else if (k === ',' || k === '.') {
+          this.planisphere.spawnRipple('beta');
+          this.audio.playGearTick(1.38);
         }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        this.keys.delete(e.key.toLowerCase());
+      });
+
+      window.addEventListener('blur', () => {
+        this.keys.clear();
       });
     }
 
@@ -259,6 +346,7 @@
       this.els.body.classList.add('mode-playing');
       this.els.gameHud.setAttribute('aria-hidden', 'false');
       this._syncClutchUI();
+      this._syncLayerUI();
 
       this.audio.unlock();
       this.audio.playSonarPing(1.0);
@@ -331,10 +419,43 @@
       const cy = this.height * (this.mode === 'title' ? 0.50 : 0.465) + this.parallax.y * 0.35 + bob + ballastOffset;
       this.planisphere.setLayout(cx, cy, this.width, this.height, this.zoom);
 
+      // Continuous silky keyboard rotation with Shift micro-precision
+      if (this.mode === 'playing' && this.keys.size > 0) {
+        const fine = this.keys.has('shift') ? 0.35 : 1.0;
+
+        // Node α dedicated keys: Q/E (star-wheel), Z/X (horizon mask)
+        const aWheelDir = (this.keys.has('e') ? 1 : 0) - (this.keys.has('q') ? 1 : 0);
+        const aMaskDir = (this.keys.has('x') ? 1 : 0) - (this.keys.has('z') ? 1 : 0);
+        if (aWheelDir !== 0) this.planisphere.rotateNodeContinuous(0, aWheelDir, dt, 'wheel', fine);
+        if (aMaskDir !== 0) this.planisphere.rotateNodeContinuous(0, aMaskDir, dt, 'mask', fine);
+
+        // Node β dedicated keys: J/L (star-wheel), ,/. (horizon mask)
+        const bWheelDir = (this.keys.has('l') ? 1 : 0) - (this.keys.has('j') ? 1 : 0);
+        const bMaskDir = (this.keys.has('.') ? 1 : 0) - (this.keys.has(',') ? 1 : 0);
+        if (bWheelDir !== 0) this.planisphere.rotateNodeContinuous(1, bWheelDir, dt, 'wheel', fine);
+        if (bMaskDir !== 0) this.planisphere.rotateNodeContinuous(1, bMaskDir, dt, 'mask', fine);
+
+        // Selected target arrow controls: ←/→ (wheel or hub), ↑/↓ (mask)
+        const arrowDir = (this.keys.has('arrowright') ? 1 : 0) - (this.keys.has('arrowleft') ? 1 : 0);
+        const maskArrowDir = (this.keys.has('arrowup') ? 1 : 0) - (this.keys.has('arrowdown') ? 1 : 0);
+        const sel = this.planisphere.selectedTarget;
+        if (arrowDir !== 0) {
+          if (sel === 'hub') this.planisphere.rotateHubContinuous(arrowDir, dt, fine);
+          else this.planisphere.rotateNodeContinuous(sel === 'alpha' ? 0 : 1, arrowDir, dt, this.planisphere.controlLayer, fine);
+        }
+        if (maskArrowDir !== 0 && sel !== 'hub') {
+          this.planisphere.rotateNodeContinuous(sel === 'alpha' ? 0 : 1, maskArrowDir, dt, 'mask', fine);
+        }
+      }
+
       // Update subsystems
       this.env.update(dt);
       const pState = this.planisphere.update(dt, this.time, this.mode === 'playing', this.pointer, this.particles);
       this.particles.update(dt, this.time, this.pointer, this.env.getVentPositions());
+
+      if (pState.detentCrossed !== null && this.mode === 'playing') {
+        this.audio.playGearTick(pState.detentCrossed === 0 ? 0.88 : 1.12);
+      }
 
       if (pState.justAligned) {
         this.audio.playAlignmentChime();
@@ -351,6 +472,10 @@
         if (this.els.nodeAlphaReadout) this.els.nodeAlphaReadout.textContent = String(this.planisphere.getNodeDeg(0)).padStart(3, '0');
         if (this.els.nodeBetaReadout) this.els.nodeBetaReadout.textContent = String(this.planisphere.getNodeDeg(1)).padStart(3, '0');
         if (this.els.alignmentReadout) this.els.alignmentReadout.textContent = String(this.planisphere.getSyncDeltaDeg()).padStart(3, '0');
+
+        if (this.els.alphaCtrl) this.els.alphaCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'alpha');
+        if (this.els.hubCtrl) this.els.hubCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'hub');
+        if (this.els.betaCtrl) this.els.betaCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'beta');
 
         if (this.planisphere.aligned) {
           this.els.zoneStatus.textContent = 'SYNCED';
@@ -376,7 +501,7 @@
       this._drawSearchlights(ctx);
 
       // HERO CENTERPIECE: Two-Node Star-Wheel Planisphere & Central Rotation Mechanism
-      this.planisphere.draw(ctx, this.time, this.lightMode);
+      this.planisphere.draw(ctx, this.time, this.lightMode, this.mode === 'playing');
 
       this.particles.drawSonarWaves(ctx);
       this.env.drawForegroundTrench(ctx, this.time, px, py);

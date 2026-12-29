@@ -841,6 +841,27 @@ body.mode-playing .game-hud {
   transform: translateY(-1px);
 }
 
+.clutch-btn.layer-wheel {
+  border-color: rgba(154, 212, 232, 0.44);
+  background: rgba(18, 56, 74, 0.56);
+  color: #dff5fb;
+}
+
+.clutch-btn.layer-mask {
+  border-color: rgba(210, 152, 255, 0.58);
+  background: rgba(78, 38, 110, 0.34);
+  color: #e6c6ff;
+}
+
+.ring-control.is-active {
+  box-shadow: 0 0 12px rgba(56, 240, 226, 0.38);
+  filter: brightness(1.22);
+}
+
+.ring-control.node-alpha.is-active {
+  box-shadow: 0 0 12px rgba(255, 191, 92, 0.45);
+}
+
 /* Ballast slider */
 .dock-ballast {
   min-width: 138px;

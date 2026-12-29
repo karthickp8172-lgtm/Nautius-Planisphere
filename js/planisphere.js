@@ -172,8 +172,16 @@
           y: 0,
           wheelAngle: 0.42, // starfield + constellations
           targetWheelAngle: 0.42,
+          wheelVel: 0,
           maskAngle: -0.22, // slotted rotating horizon mask
           targetMaskAngle: -0.22,
+          maskVel: 0,
+          lastDir: 0, // -1 CCW, +1 CW
+          maskLastDir: 0,
+          lastLayer: 'wheel',
+          activeFlash: 0,
+          interactGlow: 0,
+          lastDetent: 0,
           targetAlignAngle: 0, // faces RIGHT toward central hub
           autoSpeed: 0.085,
           maskAutoSpeed: -0.042,
@@ -202,8 +210,15 @@
           y: 0,
           wheelAngle: -0.68,
           targetWheelAngle: -0.68,
+          wheelVel: 0,
           maskAngle: 0.28,
           targetMaskAngle: 0.28,
+          maskVel: 0,
+          lastDir: 0,
+          maskLastDir: 0,
+          activeFlash: 0,
+          interactGlow: 0,
+          lastDetent: 0,
           targetAlignAngle: Math.PI, // faces LEFT toward central hub
           autoSpeed: -0.085,
           maskAutoSpeed: 0.048,
@@ -227,8 +242,15 @@
       // Central differential drive mechanism
       this.hubAngle = 0;
       this.targetHubAngle = 0;
+      this.hubVel = 0;
+      this.hubLastDir = 0;
       this.hubHover = 0;
+      this.hubFlash = 0;
+      this.hubInteractGlow = 0;
       this.coupled = true; // Coupled gear-train links Node α ↔ Hub ↔ Node β
+      this.controlLayer = 'wheel'; // 'wheel' | 'mask' for mouse/hub dock controls
+      this.selectedTarget = 'alpha'; // 'alpha' | 'hub' | 'beta'
+      this.ripples = []; // visual feedback rings spawned on node interaction
       this.gearTeethNode = 28;
       this.gearTeethHub = 16;
       this.gearRatio = this.gearTeethHub / this.gearTeethNode; // exact meshing tooth ratio!
@@ -328,36 +350,192 @@
       return pods;
     }
 
-    _rotateHubBy(deltaHub) {
+    _rotateHubBy(deltaHub, impartVel = 0) {
       this.targetHubAngle += deltaHub;
+      if (impartVel !== 0) this.hubVel = impartVel;
+      this.hubLastDir = deltaHub === 0 ? this.hubLastDir : Math.sign(deltaHub);
+      this.hubInteractGlow = 1;
       // Meshing gears rotate in the OPPOSITE direction to the central drive gear
       const nodeDelta = -deltaHub * this.gearRatio;
       this.nodes[0].targetWheelAngle += nodeDelta;
       this.nodes[1].targetWheelAngle += nodeDelta;
+      this.nodes[0].lastDir = nodeDelta === 0 ? this.nodes[0].lastDir : Math.sign(nodeDelta);
+      this.nodes[1].lastDir = nodeDelta === 0 ? this.nodes[1].lastDir : Math.sign(nodeDelta);
+      this.nodes[0].interactGlow = 0.85;
+      this.nodes[1].interactGlow = 0.85;
       // Star-wheel masks gently precess relative to starfield for rich optical depth
       this.nodes[0].targetMaskAngle -= nodeDelta * 0.45;
       this.nodes[1].targetMaskAngle += nodeDelta * 0.45;
     }
 
-    nudgeHub(dir) {
-      const step = dir * (Math.PI / 6);
-      this._rotateHubBy(step);
+    setSelectedTarget(target) {
+      if (target === 'alpha' || target === 'hub' || target === 'beta') {
+        this.selectedTarget = target;
+        this.spawnRipple(target);
+      }
     }
 
-    nudgeNode(index, dir) {
+    cycleSelectedTarget() {
+      const order = ['alpha', 'hub', 'beta'];
+      const next = order[(order.indexOf(this.selectedTarget) + 1) % order.length];
+      this.setSelectedTarget(next);
+      return next;
+    }
+
+    setControlLayer(layer) {
+      this.controlLayer = layer === 'mask' ? 'mask' : 'wheel';
+      return this.controlLayer;
+    }
+
+    spawnRipple(target) {
+      let x = this.cx;
+      let y = this.cy;
+      let startR = this.hubRadius * 0.92;
+      let maxR = this.hubRadius * 1.95;
+      let rgb = this.coupled ? '56, 240, 226' : '255, 191, 92';
+
+      if (target === 'alpha' || target === 0) {
+        x = this.nodes[0].x;
+        y = this.nodes[0].y;
+        startR = this.nodeRadius * 0.94;
+        maxR = this.nodeRadius * 1.48;
+        rgb = this.nodes[0].palette.accentRgb;
+        this.nodes[0].activeFlash = 1;
+      } else if (target === 'beta' || target === 1) {
+        x = this.nodes[1].x;
+        y = this.nodes[1].y;
+        startR = this.nodeRadius * 0.94;
+        maxR = this.nodeRadius * 1.48;
+        rgb = this.nodes[1].palette.accentRgb;
+        this.nodes[1].activeFlash = 1;
+      } else {
+        this.hubFlash = 1;
+      }
+
+      this.ripples.push({ x, y, r: startR, maxR, rgb, life: 0, maxLife: 0.58 });
+      if (this.ripples.length > 18) this.ripples.shift();
+    }
+
+    nudgeHub(dir) {
+      const step = dir * (Math.PI / 6);
+      this.selectedTarget = 'hub';
+      this._rotateHubBy(step, dir * 1.65);
+      this.spawnRipple('hub');
+    }
+
+    nudgeNode(index, dir, layer) {
       const node = this.nodes[index];
       if (!node) return;
+      const useLayer = layer || this.controlLayer;
+      this.selectedTarget = index === 0 ? 'alpha' : 'beta';
       const step = dir * (Math.PI / 12); // 15° crisp mechanical click
+
+      if (useLayer === 'mask') {
+        node.targetMaskAngle += step;
+        node.maskVel = dir * 1.25;
+        node.maskLastDir = Math.sign(dir);
+        node.lastLayer = 'mask';
+        node.interactGlow = 1;
+        this.spawnRipple(index);
+        return;
+      }
+
       if (this.coupled) {
         // Driving either node rotates the central gear and twin node in sync
         const hubDelta = -step / this.gearRatio;
-        this._rotateHubBy(hubDelta);
+        this._rotateHubBy(hubDelta, -dir * 1.4);
       } else {
         node.targetWheelAngle += step;
+        node.wheelVel = dir * 1.35;
+        node.lastDir = Math.sign(dir);
+        node.lastLayer = 'wheel';
+        node.interactGlow = 1;
         node.targetMaskAngle -= step * 0.35;
-        // Hub idles slightly in opposite direction for tactile feedback
         this.targetHubAngle -= step * 0.25;
       }
+      this.spawnRipple(index);
+    }
+
+    rotateNodeContinuous(index, dir, dt, layer = 'wheel', speedScale = 1) {
+      const node = this.nodes[index];
+      if (!node || dir === 0) return;
+      const speed = 1.65 * speedScale;
+      const delta = dir * speed * dt;
+      this.selectedTarget = index === 0 ? 'alpha' : 'beta';
+
+      if (layer === 'mask') {
+        node.targetMaskAngle += delta;
+        node.maskVel = dir * speed * 0.72;
+        node.maskLastDir = Math.sign(dir);
+        node.lastLayer = 'mask';
+        node.interactGlow = 1;
+        return;
+      }
+
+      if (this.coupled) {
+        this._rotateHubBy(-delta / this.gearRatio, (-dir * speed) / this.gearRatio * 0.45);
+      } else {
+        node.targetWheelAngle += delta;
+        node.wheelVel = dir * speed * 0.65;
+        node.lastDir = Math.sign(dir);
+        node.lastLayer = 'wheel';
+        node.interactGlow = 1;
+        node.targetMaskAngle -= delta * 0.28;
+      }
+    }
+
+    rotateHubContinuous(dir, dt, speedScale = 1) {
+      if (dir === 0) return;
+      const speed = 1.85 * speedScale;
+      this.selectedTarget = 'hub';
+      this._rotateHubBy(dir * speed * dt, dir * speed * 0.52);
+    }
+
+    applyWheelDelta(x, y, deltaY, shiftKey = false) {
+      const hit = this.hitTest(x, y);
+      if (hit.type === 'none' || hit.type === 'ballast') return null;
+
+      const dir = deltaY > 0 ? 1 : -1;
+      const step = dir * (Math.PI / 24); // 7.5° silky wheel detent
+
+      if (hit.type === 'hub') {
+        this.selectedTarget = 'hub';
+        this._rotateHubBy(step * 1.4, dir * 1.5);
+        this.spawnRipple('hub');
+        return { target: 'hub', layer: 'hub', dir };
+      }
+
+      const idx = hit.index;
+      const node = this.nodes[idx];
+      this.selectedTarget = idx === 0 ? 'alpha' : 'beta';
+      const useMask = shiftKey ? this.controlLayer === 'wheel' : this.controlLayer === 'mask';
+
+      if (useMask) {
+        node.targetMaskAngle += step;
+        node.maskVel = dir * 1.1;
+        node.maskLastDir = dir;
+        node.lastLayer = 'mask';
+        node.interactGlow = 1;
+        this.spawnRipple(idx);
+        return { target: node.id, layer: 'mask', dir };
+      }
+
+      if (this.coupled) {
+        this._rotateHubBy(-step / this.gearRatio, -dir * 1.1);
+      } else {
+        node.targetWheelAngle += step;
+        node.wheelVel = dir * 1.15;
+        node.lastDir = dir;
+        node.interactGlow = 1;
+      }
+      this.spawnRipple(idx);
+      return { target: node.id, layer: 'wheel', dir };
+    }
+
+    getMaskDeg(index) {
+      const n = this.nodes[index];
+      if (!n) return 0;
+      return normDeg(n.maskAngle);
     }
 
     alignAllNodes() {
@@ -406,29 +584,37 @@
       return { type: 'none' };
     }
 
-    pointerDown(x, y) {
+    pointerDown(x, y, shiftKey = false) {
       const hit = this.hitTest(x, y);
       if (hit.type === 'hub') {
+        this.selectedTarget = 'hub';
+        this.spawnRipple('hub');
         this.dragging = {
           type: 'hub',
           startX: x,
           startY: y,
           moved: false,
-          lastAngle: Math.atan2(y - this.cy, x - this.cx)
+          lastAngle: Math.atan2(y - this.cy, x - this.cx),
+          lastDa: 0
         };
         return hit;
       }
       if (hit.type === 'node') {
         const n = this.nodes[hit.index];
+        this.selectedTarget = hit.index === 0 ? 'alpha' : 'beta';
+        this.spawnRipple(hit.index);
+        const dragLayer = shiftKey ? 'mask' : this.controlLayer;
         this.dragging = {
           type: 'node',
           index: hit.index,
+          layer: dragLayer,
           startX: x,
           startY: y,
           moved: false,
-          lastAngle: Math.atan2(y - n.y, x - n.x)
+          lastAngle: Math.atan2(y - n.y, x - n.x),
+          lastDa: 0
         };
-        return hit;
+        return { ...hit, layer: dragLayer };
       }
       return hit;
     }
@@ -444,7 +630,8 @@
           while (da > Math.PI) da -= Math.PI * 2;
           while (da < -Math.PI) da += Math.PI * 2;
           this.dragging.lastAngle = a;
-          this._rotateHubBy(da);
+          this.dragging.lastDa = da;
+          this._rotateHubBy(da, da * 18);
           this.hoverTarget = { type: 'hub' };
           return { hovering: true, dragging: true, target: 'hub' };
         }
@@ -456,15 +643,25 @@
           while (da > Math.PI) da -= Math.PI * 2;
           while (da < -Math.PI) da += Math.PI * 2;
           this.dragging.lastAngle = a;
+          this.dragging.lastDa = da;
 
-          if (this.coupled) {
-            this._rotateHubBy(-da / this.gearRatio);
+          if (this.dragging.layer === 'mask') {
+            n.targetMaskAngle += da;
+            n.maskVel = Math.max(-5, Math.min(5, da * 22));
+            n.maskLastDir = da === 0 ? n.maskLastDir : Math.sign(da);
+            n.lastLayer = 'mask';
+            n.interactGlow = 1;
+          } else if (this.coupled) {
+            this._rotateHubBy(-da / this.gearRatio, (-da * 16) / this.gearRatio);
           } else {
             n.targetWheelAngle += da;
-            n.targetMaskAngle -= da * 0.35;
+            n.wheelVel = Math.max(-5, Math.min(5, da * 22));
+            n.lastDir = da === 0 ? n.lastDir : Math.sign(da);
+            n.lastLayer = 'wheel';
+            n.interactGlow = 1;
           }
           this.hoverTarget = { type: 'node', index: this.dragging.index };
-          return { hovering: true, dragging: true, target: n.id };
+          return { hovering: true, dragging: true, target: n.id, layer: this.dragging.layer };
         }
       }
 
@@ -475,6 +672,18 @@
 
     pointerUp() {
       const wasClickOnHub = this.dragging && this.dragging.type === 'hub' && !this.dragging.moved;
+      // Preserve gentle flywheel coast after dragging
+      if (this.dragging && Math.abs(this.dragging.lastDa) > 0.002) {
+        const coast = Math.max(-4.2, Math.min(4.2, this.dragging.lastDa * 20));
+        if (this.dragging.type === 'hub') {
+          this.hubVel = coast;
+        } else if (this.dragging.type === 'node') {
+          const n = this.nodes[this.dragging.index];
+          if (this.dragging.layer === 'mask') n.maskVel = coast;
+          else if (this.coupled) this.hubVel = -coast / this.gearRatio;
+          else n.wheelVel = coast;
+        }
+      }
       this.dragging = null;
       if (wasClickOnHub) {
         return { clickedHub: true };
@@ -506,14 +715,65 @@
         this.nodes[1].targetMaskAngle += this.nodes[1].maskAutoSpeed * dt;
       }
 
-      // Smooth spring interpolation on gears & masks
-      this.hubAngle += (this.targetHubAngle - this.hubAngle) * Math.min(1, dt * 10);
+      // Apply gentle flywheel inertia & friction when released
+      let detentCrossed = null;
+      if (isPlaying && !this.dragging) {
+        const damp = Math.pow(0.065, dt);
+        if (Math.abs(this.hubVel) > 0.015) {
+          const dHub = this.hubVel * dt;
+          this.targetHubAngle += dHub;
+          const dNode = -dHub * this.gearRatio;
+          this.nodes[0].targetWheelAngle += dNode;
+          this.nodes[1].targetWheelAngle += dNode;
+          this.hubVel *= damp;
+          if (Math.abs(this.hubVel) <= 0.015) this.hubVel = 0;
+        }
+        this.nodes.forEach((n, idx) => {
+          if (Math.abs(n.wheelVel) > 0.015) {
+            n.targetWheelAngle += n.wheelVel * dt;
+            n.wheelVel *= damp;
+            if (Math.abs(n.wheelVel) <= 0.015) n.wheelVel = 0;
+          }
+          if (Math.abs(n.maskVel) > 0.015) {
+            n.targetMaskAngle += n.maskVel * dt;
+            n.maskVel *= damp;
+            if (Math.abs(n.maskVel) <= 0.015) n.maskVel = 0;
+          }
+          const detent = Math.floor(normAngle(n.wheelAngle) / (Math.PI / 6));
+          if (detent !== n.lastDetent) {
+            n.lastDetent = detent;
+            detentCrossed = idx;
+          }
+        });
+      }
+
+      // Smooth spring interpolation on gears & masks + glow decays
+      this.hubAngle += (this.targetHubAngle - this.hubAngle) * Math.min(1, dt * 11.5);
+      this.hubFlash = Math.max(0, this.hubFlash - dt * 2.4);
+      this.hubInteractGlow = Math.max(0, this.hubInteractGlow - dt * 1.4);
+
       this.nodes.forEach((n, idx) => {
-        n.wheelAngle += (n.targetWheelAngle - n.wheelAngle) * Math.min(1, dt * 10);
-        n.maskAngle += (n.targetMaskAngle - n.maskAngle) * Math.min(1, dt * 8.5);
+        n.wheelAngle += (n.targetWheelAngle - n.wheelAngle) * Math.min(1, dt * 11.5);
+        n.maskAngle += (n.targetMaskAngle - n.maskAngle) * Math.min(1, dt * 10);
+        n.activeFlash = Math.max(0, n.activeFlash - dt * 2.4);
+        n.interactGlow = Math.max(0, n.interactGlow - dt * 1.4);
         const hov = this.hoverTarget && this.hoverTarget.type === 'node' && this.hoverTarget.index === idx ? 1 : 0;
         n.hover += (hov - n.hover) * Math.min(1, dt * 10);
       });
+
+      // Update expanding interaction feedback ripples
+      for (let i = this.ripples.length - 1; i >= 0; i--) {
+        const rp = this.ripples[i];
+        rp.life += dt;
+        if (rp.life >= rp.maxLife) {
+          this.ripples.splice(i, 1);
+          continue;
+        }
+        const t = rp.life / rp.maxLife;
+        const ease = 1 - Math.pow(1 - t, 3);
+        rp.currentR = rp.r + (rp.maxR - rp.r) * ease;
+        rp.alpha = (1 - t) * 0.72;
+      }
 
       const hHov = this.hoverTarget && this.hoverTarget.type === 'hub' ? 1 : 0;
       this.hubHover += (hHov - this.hubHover) * Math.min(1, dt * 10);
@@ -552,10 +812,10 @@
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.needleAngle += diff * Math.min(1, dt * 6);
 
-      return { justAligned };
+      return { justAligned, detentCrossed };
     }
 
-    draw(ctx, time, lightMode) {
+    draw(ctx, time, lightMode, isPlaying = true) {
       const cx = this.cx;
       const cy = this.cy;
       const R = this.nodeRadius;
@@ -586,7 +846,146 @@
       this._drawNodeLabel(ctx, this.nodes[0], R, time);
       this._drawNodeLabel(ctx, this.nodes[1], R, time);
 
+      // 8. Interactive feedback ripples, selection reticle & CW/CCW rotation indicator arcs
+      if (isPlaying) {
+        this._drawInteractionOverlays(ctx, time);
+      }
+
       ctx.restore();
+    }
+
+    _drawInteractionOverlays(ctx, time) {
+      // Expanding feedback ripple rings on interaction
+      for (let i = 0; i < this.ripples.length; i++) {
+        const rp = this.ripples[i];
+        ctx.save();
+        ctx.strokeStyle = `rgba(${rp.rgb}, ${rp.alpha})`;
+        ctx.lineWidth = 2.6 * (rp.alpha + 0.3);
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.currentR || rp.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Per-node rotation indicator arcs, selection brackets & live degree badge
+      this.nodes.forEach((node) => {
+        const R = this.nodeRadius;
+        const p = node.palette;
+        const isSelected = this.selectedTarget === node.id;
+        const activeAmt = Math.max(node.hover, node.interactGlow, node.activeFlash * 0.9);
+        const showAmt = Math.max(activeAmt, isSelected ? 0.52 : 0);
+        if (showAmt <= 0.04) return;
+
+        ctx.save();
+        ctx.translate(node.x, node.y);
+
+        // Live rotation velocity ribbon sweeping along outer rim
+        const activeLayer = node.interactGlow > 0.1 ? node.lastLayer : this.controlLayer;
+        const vel = Math.abs(activeLayer === 'mask' ? node.targetMaskAngle - node.maskAngle : node.targetWheelAngle - node.wheelAngle) + node.interactGlow * 0.04;
+        const dir = activeLayer === 'mask' ? node.maskLastDir : node.lastDir;
+
+        // Curved CW/CCW directional arrow arcs at top-left & top-right of the node
+        const arcR = R * 1.125;
+        const drawArcArrow = (startAng, endAng, arrowDir, highlight) => {
+          ctx.save();
+          ctx.strokeStyle = `rgba(${p.accentRgb}, ${highlight ? 0.92 : 0.28 * showAmt})`;
+          ctx.lineWidth = highlight ? 2.6 : 1.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 0, arcR, startAng, endAng, arrowDir < 0);
+          ctx.stroke();
+
+          // Arrowhead at endAng
+          const ax = Math.cos(endAng) * arcR;
+          const ay = Math.sin(endAng) * arcR;
+          const tang = endAng + (arrowDir > 0 ? Math.PI / 2 : -Math.PI / 2);
+          ctx.fillStyle = `rgba(${p.accentRgb}, ${highlight ? 1 : 0.36 * showAmt})`;
+          ctx.beginPath();
+          ctx.moveTo(ax + Math.cos(tang) * 6, ay + Math.sin(tang) * 6);
+          ctx.lineTo(ax + Math.cos(tang + 2.4) * 5.5, ay + Math.sin(tang + 2.4) * 5.5);
+          ctx.lineTo(ax + Math.cos(tang - 2.4) * 5.5, ay + Math.sin(tang - 2.4) * 5.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        };
+
+        const cwLit = node.interactGlow > 0.15 && dir > 0;
+        const ccwLit = node.interactGlow > 0.15 && dir < 0;
+        // Upper-left arc indicates CCW (anticlockwise), upper-right indicates CW (clockwise)
+        drawArcArrow(-Math.PI * 0.62, -Math.PI * 0.84, -1, ccwLit);
+        drawArcArrow(-Math.PI * 0.38, -Math.PI * 0.16, 1, cwLit);
+
+        // Glowing sweeping speed arc while moving
+        if (vel > 0.015 && dir !== 0) {
+          const span = Math.min(1.15, 0.24 + vel * 2.2) * dir;
+          const baseA = activeLayer === 'mask' ? node.maskAngle : node.wheelAngle;
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = `rgba(${p.accentRgb}, ${Math.min(0.85, 0.28 + node.interactGlow * 0.55)})`;
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 0, R * 0.96, baseA - span, baseA, dir < 0);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Crisp 4-corner selection reticle brackets for keyboard focus
+        if (isSelected) {
+          const br = R * 1.09;
+          const pulse = 0.65 + 0.35 * Math.sin(time * 4.2);
+          ctx.strokeStyle = `rgba(${p.accentRgb}, ${0.52 * pulse})`;
+          ctx.lineWidth = 1.6;
+          [0.25, 0.75, 1.25, 1.75].forEach((f) => {
+            const a = f * Math.PI;
+            ctx.beginPath();
+            ctx.arc(0, 0, br, a - 0.11, a + 0.11);
+            ctx.stroke();
+          });
+        }
+
+        // Floating live angle & direction badge above the node
+        const badgeY = -R * 1.23;
+        const wDeg = String(normDeg(node.wheelAngle - node.targetAlignAngle)).padStart(3, '0');
+        const mDeg = String(normDeg(node.maskAngle)).padStart(3, '0');
+        const dirGlyph = node.interactGlow > 0.12 ? (dir >= 0 ? ' ↻' : ' ↺') : '';
+        const text = `W ${wDeg}°  ·  M ${mDeg}°${dirGlyph}`;
+
+        ctx.font = `600 ${Math.max(8.5, Math.round(R * 0.062))}px "JetBrains Mono", monospace`;
+        const bw = ctx.measureText(text).width + 18;
+        const bh = 20;
+        ctx.globalAlpha = Math.min(1, showAmt * 1.25);
+        ctx.fillStyle = 'rgba(3, 13, 22, 0.84)';
+        ctx.strokeStyle = `rgba(${p.accentRgb}, ${0.55 + node.interactGlow * 0.4})`;
+        ctx.lineWidth = 1.1;
+        this._roundRect(ctx, -bw / 2, badgeY - bh / 2, bw, bh, bh / 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = p.accentBright;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, 0, badgeY + 0.5);
+
+        ctx.restore();
+      });
+
+      // Central Hub selection bracket & directional indicator arc
+      const hActive = Math.max(this.hubHover, this.hubInteractGlow, this.selectedTarget === 'hub' ? 0.55 : 0);
+      if (hActive > 0.05) {
+        const H = this.hubRadius;
+        const rgb = this.coupled ? '56, 240, 226' : '255, 191, 92';
+        ctx.save();
+        ctx.translate(this.cx, this.cy);
+        ctx.strokeStyle = `rgba(${rgb}, ${0.48 * hActive + this.hubFlash * 0.4})`;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([7, 7]);
+        ctx.beginPath();
+        ctx.arc(0, 0, H * 1.14, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
     }
 
     _drawDualAura(ctx, cx, cy, R, time, lightMode) {
