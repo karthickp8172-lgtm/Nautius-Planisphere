@@ -255,10 +255,15 @@
       this.gearTeethHub = 16;
       this.gearRatio = this.gearTeethHub / this.gearTeethNode; // exact meshing tooth ratio!
 
-      // Ballast chambers & Central Pressure Gauge physics
+      // Ballast chambers (individual Left α & Right β + synced average) & Central Pressure Gauge physics
+      this.ballast = [0.52, 0.52];
+      this.targetBallastPair = [0.52, 0.52];
       this.ballastLevel = 0.52;
       this.targetBallast = 0.52;
+      this.ballastAdjustTimer = 0;
+      this.ballastAdjustDir = 0; // +1 filling, -1 draining
       this.ventTimer = 0;
+      this.pressureDriver = 'balanced'; // live cause readout on gauge
 
       // Central Pressure Gauge (0..1 normalized: <0.55 SAFE, 0.55-0.80 WARNING, >=0.80 CRITICAL)
       this.pressure = 0.44;
@@ -328,10 +333,12 @@
       // Exact meshing center-to-center distance (pitch radii minus slight tooth overlap)
       this.nodeOffsetX = (this.nodeRadius * 1.01 + this.hubRadius * 0.96);
 
+      // Subtle ballast-difference buoyancy tilt: heavier side dips slightly lower!
+      const tilt = (this.ballast[0] - this.ballast[1]) * 18;
       this.nodes[0].x = cx - this.nodeOffsetX;
-      this.nodes[0].y = cy;
+      this.nodes[0].y = cy + tilt;
       this.nodes[1].x = cx + this.nodeOffsetX;
-      this.nodes[1].y = cy;
+      this.nodes[1].y = cy - tilt;
     }
 
     getNodePositions() {
@@ -343,7 +350,65 @@
     }
 
     setBallast(val) {
-      this.targetBallast = Math.min(0.95, Math.max(0.1, val));
+      const clamped = Math.min(0.95, Math.max(0.1, val));
+      const delta = clamped - this.targetBallast;
+      this.targetBallast = clamped;
+      this.targetBallastPair[0] = clamped;
+      this.targetBallastPair[1] = clamped;
+      if (Math.abs(delta) > 0.005) {
+        this.ballastAdjustDir = delta > 0 ? 1 : -1;
+        this.ballastAdjustTimer = 0.9;
+      }
+    }
+
+    adjustChamberBallast(index, delta, particles) {
+      if (index !== 0 && index !== 1) return this.targetBallast;
+      const next = Math.min(0.95, Math.max(0.1, this.targetBallastPair[index] + delta));
+      const actual = next - this.targetBallastPair[index];
+      this.targetBallastPair[index] = next;
+      this.targetBallast = (this.targetBallastPair[0] + this.targetBallastPair[1]) * 0.5;
+      if (Math.abs(actual) > 0.002) {
+        this.ballastAdjustDir = actual > 0 ? 1 : -1;
+        this.ballastAdjustTimer = 0.95;
+        if (actual < 0 && particles) {
+          const side = index === 0 ? 'alpha' : 'beta';
+          this.getBallastNozzlePositions().forEach((p) => {
+            if (p.side === side) particles.spawnBubbleBurst(p.x, p.y, 10, 10, 1.2);
+          });
+          this.pressureSurge = Math.max(0, this.pressureSurge - 0.12);
+        } else if (actual > 0 && particles) {
+          this.pressureSurge = Math.min(0.42, this.pressureSurge + 0.05);
+        }
+        this.spawnRipple(index);
+      }
+      return this.targetBallastPair[index];
+    }
+
+    equalizeBallast(particles) {
+      const avg = (this.targetBallastPair[0] + this.targetBallastPair[1]) * 0.5;
+      this.targetBallastPair[0] = avg;
+      this.targetBallastPair[1] = avg;
+      this.targetBallast = avg;
+      this.pressureSurge = Math.max(0, this.pressureSurge - 0.14);
+      this.ballastAdjustDir = -1;
+      this.ballastAdjustTimer = 0.9;
+      if (particles) {
+        this.getBallastNozzlePositions().forEach((p) => {
+          particles.spawnBubbleBurst(p.x, p.y, 8, 10, 1.1);
+        });
+      }
+      return avg;
+    }
+
+    getBallastInfo() {
+      const imbalance = Math.abs(this.ballast[0] - this.ballast[1]);
+      return {
+        alphaPct: Math.round(this.ballast[0] * 100),
+        betaPct: Math.round(this.ballast[1] * 100),
+        avgPct: Math.round(this.ballastLevel * 100),
+        imbalancePct: Math.round(imbalance * 100),
+        imbalanced: imbalance > 0.20
+      };
     }
 
     setCoupled(flag) {
@@ -374,6 +439,7 @@
         pct: Math.round(p * 100),
         atm: Math.round(280 + p * 360),
         zone,
+        driver: this.pressureDriver,
         instability: this.instability,
         unstable: zone === 'critical'
       };
@@ -590,6 +656,12 @@
       this.wasAligned = false;
       this.alignmentPulse = 0;
       this.portalProgress = 0;
+      this.ballast = [0.52, 0.52];
+      this.targetBallastPair = [0.52, 0.52];
+      this.ballastLevel = 0.52;
+      this.targetBallast = 0.52;
+      this.pressureSurge = 0;
+      this.pressureDriver = 'balanced';
       this.nodeLockState = [false, false];
       this.nodeWheelAligned = [false, false];
       this.nodeMaskAligned = [false, false];
@@ -800,19 +872,31 @@
 
     update(dt, time, isPlaying, pointer, particles) {
       // Central Pressure Gauge dynamics & damped spring needle physics
-      const spinActivity = Math.abs(this.hubVel) + Math.abs(this.nodes[0].wheelVel) + Math.abs(this.nodes[1].wheelVel);
+      const spinActivity = Math.abs(this.hubVel) + Math.abs(this.nodes[0].wheelVel) + Math.abs(this.nodes[1].wheelVel)
+        + Math.abs(this.nodes[0].maskVel) * 0.6 + Math.abs(this.nodes[1].maskVel) * 0.6;
       if (isPlaying && !this.puzzleSolved) {
-        this.pressureSurge = Math.min(0.42, this.pressureSurge + Math.max(0, spinActivity - 0.35) * 0.14 * dt);
+        this.pressureSurge = Math.min(0.42, this.pressureSurge + Math.max(0, spinActivity - 0.25) * 0.16 * dt);
       }
       this.pressureSurge = Math.max(0, this.pressureSurge - dt * (this.ventTimer > 0 ? 0.32 : 0.11));
+      this.ballastAdjustTimer = Math.max(0, this.ballastAdjustTimer - dt);
+
+      const imbalance = Math.abs(this.ballast[0] - this.ballast[1]);
+      const imbalanceStress = imbalance > 0.18 ? (imbalance - 0.18) * 0.35 : 0;
 
       const trimNorm = Math.max(0, Math.min(1, (this.ballastLevel - 0.1) / 0.85));
       const basePressure = 0.16 + Math.pow(trimNorm, 1.35) * 0.82;
       const ventRelief = this.ventTimer > 0 ? -0.26 * Math.min(1, this.ventTimer) : 0;
       const targetPressure = this.puzzleSolved
-        ? 0.34 // harmonious calm pressure once sky portal opens!
-        : Math.max(0.08, Math.min(0.99, basePressure + this.pressureSurge + ventRelief));
+        ? 0.34
+        : Math.max(0.08, Math.min(0.99, basePressure + this.pressureSurge + imbalanceStress + ventRelief));
       this.pressure = targetPressure;
+
+      // Determine live causal label explaining Rotation ↔ Ballast ↔ Pressure
+      if (this.ventTimer > 0.1) this.pressureDriver = 'venting';
+      else if (spinActivity > 0.45 && !this.puzzleSolved) this.pressureDriver = 'rotating';
+      else if (this.ballastAdjustTimer > 0.05) this.pressureDriver = this.ballastAdjustDir > 0 ? 'ballast-up' : 'ballast-down';
+      else if (imbalance > 0.20 && !this.puzzleSolved) this.pressureDriver = 'imbalanced';
+      else this.pressureDriver = 'balanced';
 
       // Damped harmonic spring gives smooth analog brass-needle motion
       const stiffness = 18;
@@ -849,8 +933,11 @@
         }
       }
 
-      // Ballast smooth interpolation
-      this.ballastLevel += (this.targetBallast - this.ballastLevel) * Math.min(1, dt * 3.5);
+      // Per-chamber ballast smooth interpolation & subtle differential tilt
+      this.ballast[0] += (this.targetBallastPair[0] - this.ballast[0]) * Math.min(1, dt * 4.2);
+      this.ballast[1] += (this.targetBallastPair[1] - this.ballast[1]) * Math.min(1, dt * 4.2);
+      this.ballastLevel = (this.ballast[0] + this.ballast[1]) * 0.5;
+      this.targetBallast = (this.targetBallastPair[0] + this.targetBallastPair[1]) * 0.5;
 
       if (this.ventTimer > 0) {
         this.ventTimer = Math.max(0, this.ventTimer - dt);
@@ -1257,6 +1344,20 @@
 
       ctx.fillStyle = zoneColor;
       ctx.fillText(badgeText, 0, by + 0.5);
+
+      // Live causal relationship chip explaining Rotation ↔ Ballast ↔ Pressure
+      const driverLabels = {
+        rotating: { text: 'ROTATING  +P ▲', color: '#ffd580' },
+        venting: { text: 'VENTING  −P ▼', color: '#7bf5d8' },
+        'ballast-up': { text: 'BALLAST +P ▲', color: '#ffd580' },
+        'ballast-down': { text: 'BALLAST −P ▼', color: '#7bf5d8' },
+        imbalanced: { text: 'α/β IMBALANCED', color: '#ff9c8a' },
+        balanced: { text: 'SYSTEM BALANCED', color: 'rgba(166, 224, 232, 0.72)' }
+      };
+      const drv = driverLabels[info.driver] || driverLabels.balanced;
+      ctx.fillStyle = drv.color;
+      ctx.font = `600 ${Math.max(6.2, Math.round(gr * 0.112))}px "JetBrains Mono", monospace`;
+      ctx.fillText(drv.text, 0, by + 17);
 
       ctx.restore();
     }
@@ -2087,8 +2188,9 @@
         this._roundRect(ctx, -tankW / 2 + 2, -tankH / 2 + 5, tankW - 4, tankH - 10, 3);
         ctx.clip();
 
-        const localBias = Math.sin(time * 0.9 + idx * 1.4) * 0.04;
-        const level = Math.min(0.95, Math.max(0.08, this.ballastLevel + localBias));
+        const localBias = Math.sin(time * 0.9 + idx * 1.4) * 0.03;
+        const chamberIdx = isAmber ? 0 : 1;
+        const level = Math.min(0.95, Math.max(0.08, this.ballast[chamberIdx] + localBias));
         const innerH = tankH - 10;
         const waterTop = tankH / 2 - 5 - level * innerH;
         const wave = Math.sin(time * 2.8 + idx) * 1.8;
@@ -2145,6 +2247,37 @@
         ctx.fillRect(-tankW / 2 - 1.5, -tankH / 2 - 2.5, tankW + 3, 6.5);
         ctx.fillRect(-tankW / 2 - 1.5, tankH / 2 - 4, tankW + 3, 6.5);
 
+        // Micro Fill (+) / Drain (−) signifier glyphs on upper vs lower clickable pods
+        const isUpper = pod.y < anchorNode.y;
+        ctx.fillStyle = isAmber ? 'rgba(255, 228, 174, 0.85)' : 'rgba(182, 255, 250, 0.85)';
+        ctx.font = `700 ${Math.max(8, Math.round(tankW * 0.45))}px "JetBrains Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(isUpper ? '+' : '−', 0, isUpper ? -tankH / 2 - 9 : tankH / 2 + 10);
+
+        ctx.restore();
+      });
+
+      // Live per-chamber Ballast % pill badges beside α & β outer pod clusters
+      const bInfo = this.getBallastInfo();
+      const labelSpecs = [
+        { x: this.nodes[0].x - this.nodeRadius * 1.38, y: this.nodes[0].y, text: `α ${bInfo.alphaPct}%`, rgb: '255, 191, 92', col: '#ffd98a' },
+        { x: this.nodes[1].x + this.nodeRadius * 1.38, y: this.nodes[1].y, text: `β ${bInfo.betaPct}%`, rgb: '56, 240, 226', col: '#94fff6' }
+      ];
+      labelSpecs.forEach((ls) => {
+        ctx.save();
+        ctx.font = `700 ${Math.max(8, Math.round(this.nodeRadius * 0.058))}px "JetBrains Mono", monospace`;
+        const w = ctx.measureText(ls.text).width + 12;
+        ctx.fillStyle = 'rgba(3, 13, 22, 0.82)';
+        ctx.strokeStyle = `rgba(${ls.rgb}, ${bInfo.imbalanced ? 0.92 : 0.48})`;
+        ctx.lineWidth = 1.1;
+        this._roundRect(ctx, ls.x - w / 2, ls.y - 9, w, 18, 9);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = ls.col;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ls.text, ls.x, ls.y + 0.5);
         ctx.restore();
       });
     }

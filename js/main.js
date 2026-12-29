@@ -89,6 +89,10 @@
         betaCtrl: document.querySelector('.ring-control.node-beta'),
         ballastSlider: document.getElementById('ballastSlider'),
         ballastTrimLabel: document.getElementById('ballastTrimLabel'),
+        ballastAlphaTag: document.getElementById('ballastAlphaTag'),
+        ballastBetaTag: document.getElementById('ballastBetaTag'),
+        equalizeBtn: document.getElementById('equalizeBtn'),
+        ballastButtons: document.querySelectorAll('.ballast-btn'),
         ballastReadout: document.getElementById('ballastReadout'),
         nodeAlphaReadout: document.getElementById('nodeAlphaReadout'),
         nodeBetaReadout: document.getElementById('nodeBetaReadout'),
@@ -183,6 +187,21 @@
       if (this.els.closeTutorialBtn) {
         this.els.closeTutorialBtn.addEventListener('click', () => this.hidePressureTutorial());
       }
+      if (this.els.equalizeBtn) {
+        this.els.equalizeBtn.addEventListener('click', () => this.equalizeChambers());
+      }
+      if (this.els.ballastButtons) {
+        this.els.ballastButtons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.chamber);
+            const delta = Number(btn.dataset.delta);
+            const val = this.planisphere.adjustChamberBallast(idx, delta, this.particles);
+            this._syncBallastUI();
+            this.audio.playGearTick(delta > 0 ? 1.15 : 0.85);
+            this.showToast(`Chamber ${idx === 0 ? 'α' : 'β'} Ballast ${Math.round(val * 100)}%`);
+          });
+        });
+      }
 
       // Ballast trim slider
       this.els.ballastSlider.addEventListener('input', (e) => {
@@ -260,7 +279,16 @@
           this.els.body.classList.add('dragging-ring');
           this.audio.playGearTick(res.type === 'hub' ? 1.05 : res.index === 0 ? 0.92 : 1.18);
         } else if (res.type === 'ballast') {
-          this.triggerVent();
+          // Upper pods (0/2? indices: 0=alpha-bottom, 1=alpha-top, 2=beta-bottom, 3=beta-top)
+          const pods = this.planisphere.getBallastNozzlePositions();
+          const pod = pods[res.index];
+          const chamberIdx = pod.side === 'alpha' ? 0 : 1;
+          const isUpper = pod.y < this.planisphere.nodes[chamberIdx].y;
+          const delta = isUpper ? 0.08 : -0.08;
+          const next = this.planisphere.adjustChamberBallast(chamberIdx, delta, this.particles);
+          this._syncBallastUI();
+          this.audio.playGearTick(delta > 0 ? 1.12 : 0.84);
+          this.showToast(`Chamber ${chamberIdx === 0 ? 'α' : 'β'} ${isUpper ? 'Filled' : 'Drained'} · ${Math.round(next * 100)}%`);
         } else {
           this.particles.triggerSonarWave(x, y, Math.min(this.width, this.height) * 0.48);
           this.particles.spawnBubbleBurst(x, y, 7, 10, 0.9);
@@ -312,6 +340,8 @@
           this.triggerSonar();
         } else if (k === 'v') {
           this.triggerVent();
+        } else if (k === 'b') {
+          this.equalizeChambers();
         } else if (k === 'c') {
           this._toggleClutch();
         } else if (k === 'w') {
@@ -457,6 +487,21 @@
       this.audio.playSonarPing(1.0);
     }
 
+    equalizeChambers() {
+      const avg = this.planisphere.equalizeBallast(this.particles);
+      this._syncBallastUI();
+      this.audio.playBallastVent();
+      this.showToast(`Ballast Chambers Equalized · ${Math.round(avg * 100)}%`);
+    }
+
+    _syncBallastUI() {
+      const b = this.planisphere.getBallastInfo();
+      if (this.els.ballastSlider) this.els.ballastSlider.value = String(b.avgPct);
+      if (this.els.ballastTrimLabel) this.els.ballastTrimLabel.textContent = `${b.avgPct}%`;
+      if (this.els.ballastAlphaTag) this.els.ballastAlphaTag.textContent = `α ${b.alphaPct}%`;
+      if (this.els.ballastBetaTag) this.els.ballastBetaTag.textContent = `β ${b.betaPct}%`;
+    }
+
     triggerVent() {
       this.planisphere.triggerVent(this.particles);
       this.audio.playBallastVent();
@@ -578,6 +623,10 @@
       // Live HUD Telemetry
       this.displayDepth += (this.depth - this.displayDepth) * Math.min(1, dt * 4);
       if (this.mode === 'playing') {
+        if (this.els.ballastAlphaTag) this.els.ballastAlphaTag.textContent = `α ${Math.round(this.planisphere.ballast[0] * 100)}%`;
+        if (this.els.ballastBetaTag) this.els.ballastBetaTag.textContent = `β ${Math.round(this.planisphere.ballast[1] * 100)}%`;
+        if (this.els.ballastTrimLabel) this.els.ballastTrimLabel.textContent = `${Math.round(this.planisphere.ballastLevel * 100)}%`;
+
         // Live Central Pressure Gauge telemetry synced with top-left bar
         const pInfo = this.planisphere.getPressureInfo();
         if (this.els.pressureValue) this.els.pressureValue.textContent = String(pInfo.atm);

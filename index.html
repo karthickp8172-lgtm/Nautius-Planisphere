@@ -244,10 +244,23 @@
 
       <div class="dock-section dock-ballast">
         <div class="dock-label-row">
-          <span class="dock-label">Ballast Trim</span>
+          <span class="dock-label">Chamber Ballast</span>
           <span class="dock-val" id="ballastTrimLabel">52%</span>
         </div>
-        <input id="ballastSlider" class="brass-slider" type="range" min="10" max="95" value="52" aria-label="Ballast Trim Level" />
+        <div class="ballast-controls-row">
+          <div class="ring-control node-alpha" title="Drain (−) or Fill (+) Left Chamber α Ballast">
+            <button class="nudge-btn ballast-btn" type="button" data-chamber="0" data-delta="-0.08">−</button>
+            <span class="ring-tag" id="ballastAlphaTag">α 52%</span>
+            <button class="nudge-btn ballast-btn" type="button" data-chamber="0" data-delta="0.08">+</button>
+          </div>
+          <button id="equalizeBtn" class="clutch-btn eq-btn" type="button" title="Equalize α & β Ballast Chambers (B)">EQ</button>
+          <div class="ring-control node-beta" title="Drain (−) or Fill (+) Right Chamber β Ballast">
+            <button class="nudge-btn ballast-btn" type="button" data-chamber="1" data-delta="-0.08">−</button>
+            <span class="ring-tag" id="ballastBetaTag">β 52%</span>
+            <button class="nudge-btn ballast-btn" type="button" data-chamber="1" data-delta="0.08">+</button>
+          </div>
+        </div>
+        <input id="ballastSlider" class="brass-slider compact" type="range" min="10" max="95" value="52" aria-label="Master Ballast Trim Level" />
       </div>
 
       <div class="dock-divider"></div>
@@ -283,8 +296,15 @@
         </div>
         <h3 id="tutorialHeading" class="tutorial-title">Keep Pressure Balanced</h3>
         <p class="tutorial-body">
-          The central gauge monitors hydraulic stress on both star-wheels. <strong>Excessive pressure causes the planisphere to become unstable</strong> — vibrating the chamber and drifting unlocked constellations off target.
+          <strong>Rotation</strong>, <strong>Ballast</strong>, and <strong>Pressure</strong> are directly linked. Rotating wheels adds hydraulic load — <strong>excessive pressure makes the planisphere unstable</strong> and drifts unlocked constellations off target.
         </p>
+        <div class="rel-diagram">
+          <span class="rel-chip rot">↻ ROTATE <small>+P</small></span>
+          <span class="rel-arrow">→</span>
+          <span class="rel-chip press">PRESSURE</span>
+          <span class="rel-arrow">←</span>
+          <span class="rel-chip bal">− BALLAST <small>−P</small></span>
+        </div>
         <div class="zone-legend">
           <div class="z-item safe">
             <span class="z-dot"></span>
@@ -300,7 +320,7 @@
           </div>
         </div>
         <div class="tutorial-footer">
-          <span class="tutorial-tip">Tip: Press <kbd>V</kbd> to Vent or lower <strong>Ballast Trim</strong></span>
+          <span class="tutorial-tip">Press <kbd>V</kbd> Vent · <kbd>B</kbd> Equalize α/β · Click pods (+/−)</span>
           <button id="closeTutorialBtn" class="tutorial-ok-btn" type="button">Got It</button>
         </div>
       </div>
