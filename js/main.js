@@ -986,18 +986,18 @@
         if (this.els.objLevelTitle) this.els.objLevelTitle.textContent = `LEVEL ${pz.levelRoman} · ${pz.levelTitle}`;
         if (this.els.objPct) this.els.objPct.textContent = `${pz.progressPct}%`;
         if (this.els.objProgressFill) this.els.objProgressFill.style.width = `${pz.progressPct}%`;
-        if (this.els.chipAlphaName) this.els.chipAlphaName.textContent = pz.alpha.name;
-        if (this.els.chipBetaName) this.els.chipBetaName.textContent = pz.beta.name;
-        if (this.els.chipAlpha) this.els.chipAlpha.classList.toggle('locked', pz.alpha.locked);
-        if (this.els.chipAlphaMark) this.els.chipAlphaMark.textContent = pz.alpha.locked ? '✓' : '☉';
-        if (this.els.chipBeta) this.els.chipBeta.classList.toggle('locked', pz.beta.locked);
-        if (this.els.chipBetaMark) this.els.chipBetaMark.textContent = pz.beta.locked ? '✓' : '☾';
-        if (this.els.chipGammaName) this.els.chipGammaName.textContent = pz.gamma.name;
-        if (this.els.chipGamma) this.els.chipGamma.classList.toggle('locked', pz.gamma.locked);
-        if (this.els.chipGammaMark) this.els.chipGammaMark.textContent = pz.gamma.locked ? '✓' : '✦';
-        if (this.els.chipDeltaName) this.els.chipDeltaName.textContent = pz.delta.name;
-        if (this.els.chipDelta) this.els.chipDelta.classList.toggle('locked', pz.delta.locked);
-        if (this.els.chipDeltaMark) this.els.chipDeltaMark.textContent = pz.delta.locked ? '✓' : '❖';
+        const applyChip = (el, markEl, nameEl, st, defaultGlyph) => {
+          if (nameEl) nameEl.textContent = st.autoMode !== 'manual' && !st.locked ? `${st.name} [${st.autoLabel}]` : st.name;
+          if (el) {
+            el.classList.toggle('locked', st.locked);
+            el.classList.toggle('is-auto', st.autoMode !== 'manual' && !st.locked);
+          }
+          if (markEl) markEl.textContent = st.locked ? '✓' : defaultGlyph;
+        };
+        applyChip(this.els.chipAlpha, this.els.chipAlphaMark, this.els.chipAlphaName, pz.alpha, '☉');
+        applyChip(this.els.chipBeta, this.els.chipBetaMark, this.els.chipBetaName, pz.beta, '☾');
+        applyChip(this.els.chipGamma, this.els.chipGammaMark, this.els.chipGammaName, pz.gamma, '✦');
+        applyChip(this.els.chipDelta, this.els.chipDeltaMark, this.els.chipDeltaName, pz.delta, '❖');
         if (this.els.objSeqDots) {
           const sig = `${pz.levelId}-${pz.stepIndex}-${pz.solved}`;
           if (this.els.objSeqDots.dataset.sig !== sig) {

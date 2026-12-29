@@ -293,6 +293,15 @@
         this.tankBubbles.push(list);
       }
 
+      // Dynamic mixed AUTO / MANUAL rotation patterns per node (initialized in loadLevel)
+      this.nodeAutoModes = [
+        { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+        { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+        { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+        { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' }
+      ];
+      this.autoStepTimer = 0;
+
       // Initialize visually distinct starting angles
       this.loadLevel(1);
     }
@@ -385,6 +394,40 @@
       this.alignmentPulse = 0;
       this.portalProgress = 0;
       this.movesCount = 0;
+      this.autoStepTimer = 0;
+
+      // Assign distinct mixed AUTO / MANUAL dynamic rotation patterns per level
+      const patternPresets = [
+        // Level I: 3 Manual + 1 gentle Auto-Mask so players learn the timing cleanly
+        [
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: 0.24, label: 'AUTO ↻' },
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' }
+        ],
+        // Level II: Mixed steady CCW wheel, pendulum mask, and stepped clockwork mask
+        [
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+          { mode: 'auto-wheel', wheelSpeed: -0.18, maskSpeed: 0, label: 'AUTO ↺' },
+          { mode: 'pendulum-mask', wheelSpeed: 0, maskSpeed: 0.52, label: 'SWING ↔' },
+          { mode: 'step-mask', wheelSpeed: 0, maskSpeed: Math.PI / 6, label: 'STEP ◷' }
+        ],
+        // Level III: Multi-speed harmony across 3 automatic nodes + 1 manual anchor
+        [
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+          { mode: 'auto-wheel', wheelSpeed: 0.26, maskSpeed: 0, label: 'AUTO ↻' },
+          { mode: 'pendulum-wheel', wheelSpeed: 0.48, maskSpeed: -0.22, label: 'SWING ↔' },
+          { mode: 'step-wheel', wheelSpeed: Math.PI / 6, maskSpeed: 0, label: 'STEP ◷' }
+        ],
+        // ★ Grand Convergence: All 4 patterns active simultaneously!
+        [
+          { mode: 'manual', wheelSpeed: 0, maskSpeed: 0, label: 'MANUAL' },
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: 0.22, label: 'AUTO ↻' },
+          { mode: 'pendulum-mask', wheelSpeed: 0.10, maskSpeed: 0.55, label: 'SWING ↔' },
+          { mode: 'auto-mask', wheelSpeed: 0, maskSpeed: -0.28, label: 'AUTO ↺' }
+        ]
+      ];
+      this.nodeAutoModes = (patternPresets[this.levelIndex] || patternPresets[0]).map((m) => ({ ...m }));
 
       // Reset ballast & pressure cleanly to SAFE on frame 1
       this.ballast = [0.52, 0.52];
@@ -717,7 +760,9 @@
           name: n.constellations[step[n.id]].name,
           wheelAligned: this.nodeWheelAligned[idx],
           maskAligned: this.nodeMaskAligned[idx],
-          locked: this.nodeLockState[idx]
+          locked: this.nodeLockState[idx],
+          autoMode: this.nodeAutoModes[idx] ? this.nodeAutoModes[idx].mode : 'manual',
+          autoLabel: this.nodeAutoModes[idx] ? this.nodeAutoModes[idx].label : 'MANUAL'
         };
       });
 
@@ -997,6 +1042,50 @@
         });
       }
 
+      // Active gameplay: dynamic per-node AUTO rotation patterns (pause cleanly once locked or solved!)
+      if (isPlaying && !this.puzzleSolved && !this.failed) {
+        this.autoStepTimer += dt;
+        const triggerStep = this.autoStepTimer >= 1.55;
+        if (triggerStep) this.autoStepTimer -= 1.55;
+
+        this.nodes.forEach((n, idx) => {
+          if (this.nodeLockState[idx]) return; // locked node holds rock-steady!
+          const cfg = this.nodeAutoModes[idx];
+          if (!cfg || cfg.mode === 'manual') return;
+          const isBeingDragged = this.dragging && this.dragging.type === 'node' && this.dragging.index === idx;
+
+          if (cfg.mode === 'auto-mask') {
+            n.targetMaskAngle += cfg.maskSpeed * dt;
+            n.maskLastDir = Math.sign(cfg.maskSpeed);
+          } else if (cfg.mode === 'auto-wheel') {
+            if (!isBeingDragged) {
+              n.targetWheelAngle += cfg.wheelSpeed * dt;
+              n.lastDir = Math.sign(cfg.wheelSpeed);
+            }
+          } else if (cfg.mode === 'pendulum-mask') {
+            n.targetMaskAngle = Math.sin(time * 0.95 + idx) * (Math.PI * 0.42);
+            if (cfg.wheelSpeed !== 0 && !isBeingDragged) n.targetWheelAngle += cfg.wheelSpeed * dt;
+            n.maskLastDir = Math.cos(time * 0.95 + idx) >= 0 ? 1 : -1;
+          } else if (cfg.mode === 'pendulum-wheel') {
+            if (!isBeingDragged) {
+              const goal = this.getTargetWheelAngle(idx);
+              n.targetWheelAngle = goal + Math.sin(time * 0.85 + idx) * (Math.PI * 0.34);
+            }
+            if (cfg.maskSpeed !== 0) n.targetMaskAngle += cfg.maskSpeed * dt;
+          } else if (cfg.mode === 'step-mask') {
+            if (triggerStep) {
+              n.targetMaskAngle += cfg.maskSpeed;
+              n.maskLastDir = 1;
+            }
+          } else if (cfg.mode === 'step-wheel') {
+            if (triggerStep && !isBeingDragged) {
+              n.targetWheelAngle += cfg.wheelSpeed;
+              n.lastDir = 1;
+            }
+          }
+        });
+      }
+
       // Flywheel inertia & friction
       let detentCrossed = null;
       if (isPlaying && !this.dragging) {
@@ -1230,17 +1319,18 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Stationary target chevron pointing at node rim
+        // Highlight chevron bright gold-white whenever the rotating mask aperture passes over the alignment window!
+        const maskOpen = this.nodeMaskAligned[idx];
         ctx.save();
         ctx.translate(px, py);
         ctx.rotate(n.bridgeAngle + Math.PI);
-        ctx.fillStyle = locked ? '#ffffff' : n.palette.accent;
-        ctx.shadowColor = n.palette.accent;
-        ctx.shadowBlur = locked ? 12 : 5;
+        ctx.fillStyle = locked ? '#ffffff' : maskOpen ? '#ffe89a' : n.palette.accent;
+        ctx.shadowColor = maskOpen ? '#ffe89a' : n.palette.accent;
+        ctx.shadowBlur = locked ? 12 : maskOpen ? 10 : 5;
         ctx.beginPath();
-        ctx.moveTo(7, 0);
-        ctx.lineTo(-4, -5);
-        ctx.lineTo(-4, 5);
+        ctx.moveTo(maskOpen ? 9 : 7, 0);
+        ctx.lineTo(-4, maskOpen ? -6 : -5);
+        ctx.lineTo(-4, maskOpen ? 6 : 5);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
@@ -1258,6 +1348,21 @@
 
       ctx.save();
       ctx.translate(node.x, node.y);
+
+      // Subtle spinning orbit indicator ring on AUTO nodes to visually communicate dynamic motion
+      const autoCfg = this.nodeAutoModes[nodeIdx];
+      if (autoCfg && autoCfg.mode !== 'manual' && !locked) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(${p.accentRgb}, ${0.52 + 0.25 * Math.sin(time * 3.5)})`;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash(autoCfg.mode.startsWith('step') ? [3, 9] : [10, 6]);
+        ctx.lineDashOffset = autoCfg.mode.includes('ccw') || autoCfg.wheelSpeed < 0 || autoCfg.maskSpeed < 0 ? time * 30 : -time * 30;
+        ctx.beginPath();
+        ctx.arc(0, 0, R * 1.13, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
 
       // Meshing toothed rim
       this._drawToothedRim(ctx, R * 0.93, R * 1.045, this.gearTeethNode, node.wheelAngle, p, Math.max(node.hover, locked ? 0.8 : 0));
@@ -1593,8 +1698,10 @@
       const step = this.getCurrentStep();
       this.nodes.forEach((n, idx) => {
         const locked = this.nodeLockState[idx];
+        const cfg = this.nodeAutoModes[idx];
+        const modeTag = locked ? '' : cfg && cfg.mode !== 'manual' ? ` · ${cfg.label}` : '';
         const targetName = n.constellations[step[n.id]].name;
-        const text = locked ? `✓ ${n.symbol} ${targetName}` : `${n.symbol} · ${targetName}`;
+        const text = locked ? `✓ ${n.symbol} ${targetName}` : `${n.symbol} ${targetName}${modeTag}`;
         let lx = n.x;
         let ly = n.y;
         if (n.id === 'alpha') { lx = n.x - R * 1.15 - 32; }

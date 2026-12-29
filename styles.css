@@ -802,6 +802,19 @@ body.mode-playing .game-hud {
   box-shadow: 0 0 14px rgba(79, 245, 158, 0.48);
 }
 
+.obj-chip.is-auto {
+  border-style: dashed;
+}
+
+.chip-mode {
+  font-size: 7.5px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  letter-spacing: 0.04em;
+  opacity: 0.9;
+}
+
 .obj-chips {
   display: flex;
   align-items: center;
