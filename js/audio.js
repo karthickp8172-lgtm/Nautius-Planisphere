@@ -1,0 +1,295 @@
+/* ==========================================================================
+   NAUTILUS PLANISPHERE — Procedural Web Audio Underwater Soundscape
+   Pure Web Audio API synthesis (zero external assets required)
+   ========================================================================== */
+(function (ns) {
+  'use strict';
+
+  class AbyssalAudio {
+    constructor() {
+      this.ctx = null;
+      this.masterGain = null;
+      this.ambientGain = null;
+      this.enabled = false;
+      this.initialized = false;
+      this.muted = false;
+      this.lastTickTime = 0;
+    }
+
+    init() {
+      if (this.initialized) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+
+      try {
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = 0.0001;
+        this.masterGain.connect(this.ctx.destination);
+
+        this.ambientGain = this.ctx.createGain();
+        this.ambientGain.gain.value = 0.55;
+        this.ambientGain.connect(this.masterGain);
+
+        this._buildDrone();
+        this._buildWaterBed();
+
+        this.initialized = true;
+        this.enabled = true;
+      } catch (e) {
+        // Ignore audio init errors silently if blocked by browser
+      }
+    }
+
+    _buildDrone() {
+      // Deep resonant abyssal hull drone
+      const freqs = [38.89, 58.27, 77.78]; // D#1, A#1, D#2 (deep mysterious fifth)
+      freqs.forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = idx === 0 ? 'sine' : 'triangle';
+        osc.frequency.value = f;
+
+        filter.type = 'lowpass';
+        filter.frequency.value = 110 + idx * 35;
+
+        gain.gain.value = idx === 0 ? 0.16 : 0.055;
+
+        // Subtle slow pitch drift LFO for organic underwater pressure feel
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        lfo.frequency.value = 0.06 + idx * 0.025;
+        lfoGain.gain.value = 0.4;
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+        lfo.start();
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ambientGain);
+        osc.start();
+      });
+    }
+
+    _buildWaterBed() {
+      // Filtered brown/pink-ish noise bed for abyssal current rumble
+      const bufferSize = this.ctx.sampleRate * 3;
+      const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const output = noiseBuffer.getChannelData(0);
+      let lastOut = 0.0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        output[i] = (lastOut + 0.025 * white) / 1.025;
+        lastOut = output[i];
+        output[i] *= 2.4;
+      }
+
+      const source = this.ctx.createBufferSource();
+      source.buffer = noiseBuffer;
+      source.loop = true;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 210;
+      filter.Q.value = 1.4;
+
+      const lfo = this.ctx.createOscillator();
+      const lfoGain = this.ctx.createGain();
+      lfo.frequency.value = 0.09;
+      lfoGain.gain.value = 85;
+      lfo.connect(lfoGain);
+      lfoGain.connect(filter.frequency);
+      lfo.start();
+
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.28;
+
+      source.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ambientGain);
+      source.start();
+    }
+
+    unlock() {
+      if (!this.initialized) {
+        this.init();
+      }
+      if (!this.ctx) return;
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      this._applyMuteState();
+    }
+
+    setMuted(muted) {
+      this.muted = !!muted;
+      if (!this.muted && !this.initialized) {
+        this.init();
+      }
+      if (this.ctx && this.ctx.state === 'suspended' && !this.muted) {
+        this.ctx.resume().catch(() => {});
+      }
+      this._applyMuteState();
+      return this.muted;
+    }
+
+    toggleMute() {
+      return this.setMuted(!this.muted);
+    }
+
+    _applyMuteState() {
+      if (!this.ctx || !this.masterGain) return;
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0.0001 : 0.42, now, 0.25);
+    }
+
+    playSonarPing(intensity = 1) {
+      if (!this.enabled || this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+
+      const osc = this.ctx.createOscillator();
+      const harmonic = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1180, now);
+      osc.frequency.exponentialRampToValueAtTime(1060, now + 1.8);
+
+      harmonic.type = 'sine';
+      harmonic.frequency.setValueAtTime(2360, now);
+      harmonic.frequency.exponentialRampToValueAtTime(2120, now + 0.9);
+
+      filter.type = 'bandpass';
+      filter.frequency.value = 1200;
+      filter.Q.value = 2.5;
+
+      const peak = 0.2 * intensity;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.4);
+
+      const hGain = this.ctx.createGain();
+      hGain.gain.setValueAtTime(0.0001, now);
+      hGain.gain.linearRampToValueAtTime(peak * 0.22, now + 0.012);
+      hGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.75);
+
+      osc.connect(filter);
+      harmonic.connect(hGain);
+      hGain.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+
+      osc.start(now);
+      harmonic.start(now);
+      osc.stop(now + 2.5);
+      harmonic.stop(now + 0.85);
+    }
+
+    playBallastVent() {
+      if (!this.enabled || this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const duration = 1.15;
+      const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1400, now);
+      filter.frequency.exponentialRampToValueAtTime(340, now + duration);
+      filter.Q.value = 1.8;
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.18, now + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      src.start(now);
+      src.stop(now + duration + 0.05);
+
+      // Accompany with a cluster of subtle bubble pops
+      for (let i = 0; i < 6; i++) {
+        this.playBubblePop(now + 0.08 + Math.random() * 0.65, 0.55);
+      }
+    }
+
+    playBubblePop(when, volScale = 1) {
+      if (!this.enabled || this.muted || !this.ctx) return;
+      const t = when || this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const baseFreq = 260 + Math.random() * 440;
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseFreq, t);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 2.1, t + 0.08);
+
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.05 * volScale, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.095);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.11);
+    }
+
+    playGearTick(pitchScale = 1) {
+      if (!this.enabled || this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      if (now - this.lastTickTime < 0.06) return;
+      this.lastTickTime = now;
+
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(220 * pitchScale, now);
+      osc.frequency.exponentialRampToValueAtTime(85 * pitchScale, now + 0.05);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.065, now + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    }
+
+    playAlignmentChime() {
+      if (!this.enabled || this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const notes = [293.66, 440, 587.33, 880]; // D4 A4 D5 A5 celestial brass chord
+      notes.forEach((f, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, now + i * 0.07);
+
+        gain.gain.setValueAtTime(0.0001, now + i * 0.07);
+        gain.gain.linearRampToValueAtTime(0.09, now + i * 0.07 + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.07 + 2.2);
+
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now + i * 0.07);
+        osc.stop(now + i * 0.07 + 2.3);
+      });
+    }
+  }
+
+  ns.AbyssalAudio = AbyssalAudio;
+})(window.Nautilus = window.Nautilus || {});
