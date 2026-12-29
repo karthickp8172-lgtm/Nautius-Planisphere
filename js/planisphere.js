@@ -329,6 +329,11 @@
       this.pressureZone = 'safe';
       this.instability = 0;
       this.prevPressureZone = 'safe';
+      // Pressure-management challenge failure state
+      this.overloadProgress = 0;
+      this.failed = false;
+      this.failureAnim = 0;
+      this.peakPressurePct = 44;
 
       // Alignment resonance & Level 1 Puzzle state
       this.aligned = false;
@@ -491,9 +496,25 @@
       }
     }
 
+    triggerFailure() {
+      if (this.failed) return;
+      this.failed = true;
+      this.failureAnim = 0.001;
+      this.overloadProgress = 1;
+      this.hubVel = 0;
+      this.nodes[0].wheelVel = 0;
+      this.nodes[0].maskVel = 0;
+      this.nodes[1].wheelVel = 0;
+      this.nodes[1].maskVel = 0;
+      this.pressureDriver = 'rupture';
+      this.spawnRipple('hub');
+      this.spawnRipple(0);
+      this.spawnRipple(1);
+    }
+
     getPressureInfo() {
       const p = Math.max(0, Math.min(1, this.pressureDisplay));
-      const zone = p >= 0.80 ? 'critical' : p >= 0.55 ? 'warning' : 'safe';
+      const zone = this.failed ? 'critical' : p >= 0.80 ? 'critical' : p >= 0.55 ? 'warning' : 'safe';
       return {
         normalized: p,
         pct: Math.round(p * 100),
@@ -501,6 +522,9 @@
         zone,
         driver: this.pressureDriver,
         instability: this.instability,
+        overload: this.overloadProgress,
+        failed: this.failed,
+        peakPct: this.peakPressurePct,
         unstable: zone === 'critical'
       };
     }
@@ -773,8 +797,17 @@
       this.targetBallastPair = [0.52, 0.52];
       this.ballastLevel = 0.52;
       this.targetBallast = 0.52;
+      this.pressure = 0.44;
+      this.pressureDisplay = 0.44;
+      this.pressureVel = 0;
+      this.pressureZone = 'safe';
+      this.instability = 0;
       this.pressureSurge = 0;
       this.pressureDriver = 'balanced';
+      this.overloadProgress = 0;
+      this.failed = false;
+      this.failureAnim = 0;
+      this.peakPressurePct = 44;
       this.nodeLockState = [false, false];
       this.nodeWheelAligned = [false, false];
       this.nodeMaskAligned = [false, false];
@@ -1012,12 +1045,19 @@
 
     update(dt, time, isPlaying, pointer, particles) {
       // Central Pressure Gauge dynamics & damped spring needle physics
+      if (this.failed) {
+        this.failureAnim = Math.min(1, this.failureAnim + dt * 0.85);
+        this.instability = Math.max(0.25, 1 - this.failureAnim * 0.65);
+        return { justAligned: false, justSolved: false, advancedStep: false, newlyLockedNode: null, detentCrossed: null, enteredCritical: false, enteredWarning: false, justFailed: false };
+      }
+
       const spinActivity = Math.abs(this.hubVel) + Math.abs(this.nodes[0].wheelVel) + Math.abs(this.nodes[1].wheelVel)
         + Math.abs(this.nodes[0].maskVel) * 0.6 + Math.abs(this.nodes[1].maskVel) * 0.6;
+      const lvlPressureFactor = 1 + this.levelIndex * 0.22;
       if (isPlaying && !this.puzzleSolved) {
-        this.pressureSurge = Math.min(0.42, this.pressureSurge + Math.max(0, spinActivity - 0.25) * 0.16 * dt);
+        this.pressureSurge = Math.min(0.45, this.pressureSurge + Math.max(0, spinActivity - 0.22) * 0.18 * lvlPressureFactor * dt);
       }
-      this.pressureSurge = Math.max(0, this.pressureSurge - dt * (this.ventTimer > 0 ? 0.32 : 0.11));
+      this.pressureSurge = Math.max(0, this.pressureSurge - dt * (this.ventTimer > 0 ? 0.34 : 0.105));
       this.ballastAdjustTimer = Math.max(0, this.ballastAdjustTimer - dt);
 
       const imbalance = Math.abs(this.ballast[0] - this.ballast[1]);
@@ -1049,6 +1089,24 @@
       this.pressureZone = this.pressureDisplay >= 0.80 ? 'critical' : this.pressureDisplay >= 0.55 ? 'warning' : 'safe';
       const enteredCritical = isPlaying && this.pressureZone === 'critical' && prevZone !== 'critical';
       const enteredWarning = isPlaying && this.pressureZone === 'warning' && prevZone === 'safe';
+
+      // Track peak pressure and CRITICAL overload breach timer (2.2s window to Vent / Drain!)
+      if (isPlaying && !this.puzzleSolved) {
+        this.peakPressurePct = Math.max(this.peakPressurePct, Math.round(this.pressureDisplay * 100));
+        if (this.pressureZone === 'critical') {
+          this.overloadProgress = Math.min(1, this.overloadProgress + dt / 2.2);
+        } else {
+          this.overloadProgress = Math.max(0, this.overloadProgress - dt * 0.65);
+        }
+      } else if (this.puzzleSolved) {
+        this.overloadProgress = Math.max(0, this.overloadProgress - dt * 1.5);
+      }
+
+      let justFailed = false;
+      if (isPlaying && !this.puzzleSolved && this.overloadProgress >= 1 && !this.failed) {
+        this.triggerFailure();
+        justFailed = true;
+      }
 
       // Excessive (critical) pressure destabilizes the planisphere!
       const targetInstab = this.puzzleSolved
@@ -1274,7 +1332,7 @@
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.needleAngle += diff * Math.min(1, dt * 6);
 
-      return { justAligned, justSolved, advancedStep, newlyLockedNode, detentCrossed, enteredCritical, enteredWarning };
+      return { justAligned, justSolved, advancedStep, newlyLockedNode, detentCrossed, enteredCritical, enteredWarning, justFailed };
     }
 
     draw(ctx, time, lightMode, isPlaying = true) {
@@ -1287,7 +1345,7 @@
 
       // Subtle mechanical vibration when excessive pressure destabilizes the planisphere
       if (isPlaying && this.instability > 0.04) {
-        const amp = this.instability * 4.2;
+        const amp = this.failed ? this.instability * 8.5 : this.instability * 4.2;
         const jx = (Math.sin(time * 38.4) + Math.cos(time * 53.1) * 0.6) * amp;
         const jy = (Math.cos(time * 43.7) + Math.sin(time * 29.8) * 0.5) * amp;
         ctx.translate(jx, jy);
@@ -1500,16 +1558,55 @@
       ctx.arc(0, 0, Math.max(2.6, gr * 0.05), 0, Math.PI * 2);
       ctx.fill();
 
+      // Live overload breach countdown arc while in CRITICAL zone
+      if (isPlaying && (info.overload > 0.01 || this.failed)) {
+        const overSpan = Math.PI * 2 * info.overload;
+        ctx.save();
+        ctx.strokeStyle = this.failed ? '#ff2e38' : '#ff5258';
+        ctx.lineWidth = 4.2;
+        ctx.shadowColor = '#ff2e38';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(0, 0, gr * 1.15, -Math.PI / 2, -Math.PI / 2 + overSpan);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Dial glass fracture cracks when chamber ruptured
+      if (this.failed) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 224, 220, 0.85)';
+        ctx.lineWidth = 1.6;
+        const cracks = [
+          [[0, 0], [-gr * 0.28, -gr * 0.34], [-gr * 0.62, -gr * 0.42]],
+          [[0, 0], [gr * 0.32, -gr * 0.22], [gr * 0.72, -gr * 0.38]],
+          [[0, 0], [gr * 0.24, gr * 0.38], [gr * 0.52, gr * 0.68]],
+          [[0, 0], [-gr * 0.35, gr * 0.28], [-gr * 0.68, gr * 0.48]]
+        ];
+        cracks.forEach((pts) => {
+          ctx.beginPath();
+          pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
       // Live numeric readout & zone status badge at bottom of dial
-      ctx.fillStyle = '#e8f7f8';
+      ctx.fillStyle = this.failed ? '#ff9e9e' : '#e8f7f8';
       ctx.font = `700 ${Math.max(9.5, Math.round(gr * 0.21))}px "JetBrains Mono", monospace`;
-      ctx.fillText(`${info.atm}`, 0, gr * 0.34);
+      ctx.fillText(this.failed ? 'ERR' : `${info.atm}`, 0, gr * 0.34);
 
       ctx.fillStyle = 'rgba(186, 224, 232, 0.72)';
       ctx.font = `500 ${Math.max(6, Math.round(gr * 0.115))}px "JetBrains Mono", monospace`;
-      ctx.fillText('ATM', 0, gr * 0.51);
+      ctx.fillText(this.failed ? 'OVER' : 'ATM', 0, gr * 0.51);
 
-      const badgeText = info.zone === 'critical' ? '⚠ CRITICAL' : info.zone === 'warning' ? 'WARNING' : 'SAFE';
+      const badgeText = this.failed
+        ? '⚠ RUPTURE'
+        : info.zone === 'critical'
+          ? `⚠ BREACH ${Math.max(0.1, (1 - info.overload) * 2.2).toFixed(1)}s`
+          : info.zone === 'warning'
+            ? 'WARNING'
+            : 'SAFE';
       ctx.font = `700 ${Math.max(7.2, Math.round(gr * 0.135))}px "JetBrains Mono", monospace`;
       const bw = ctx.measureText(badgeText).width + 14;
       const by = gr * 0.78;
@@ -1530,6 +1627,7 @@
         'ballast-up': { text: 'BALLAST +P ▲', color: '#ffd580' },
         'ballast-down': { text: 'BALLAST −P ▼', color: '#7bf5d8' },
         imbalanced: { text: 'α/β IMBALANCED', color: '#ff9c8a' },
+        rupture: { text: 'CHAMBER FAILED', color: '#ff6e72' },
         balanced: { text: 'SYSTEM BALANCED', color: 'rgba(166, 224, 232, 0.72)' }
       };
       const drv = driverLabels[info.driver] || driverLabels.balanced;
@@ -1537,6 +1635,40 @@
       ctx.font = `600 ${Math.max(6.2, Math.round(gr * 0.112))}px "JetBrains Mono", monospace`;
       ctx.fillText(drv.text, 0, by + 17);
 
+      ctx.restore();
+    }
+
+    drawFailureEffect(ctx, width, height, time) {
+      if (!this.failed) return;
+      const t = this.failureAnim;
+      const pulse = 0.6 + 0.4 * Math.sin(time * 8.0);
+
+      // Red emergency vignette strobe wash
+      ctx.save();
+      const vig = ctx.createRadialGradient(width * 0.5, height * 0.5, Math.min(width, height) * 0.14, width * 0.5, height * 0.5, Math.hypot(width, height) * 0.6);
+      vig.addColorStop(0, `rgba(255, 58, 62, ${0.12 * pulse * (1 - t * 0.4)})`);
+      vig.addColorStop(0.65, `rgba(180, 22, 32, ${0.28 * pulse})`);
+      vig.addColorStop(1, `rgba(88, 6, 12, ${0.58 * (0.7 + 0.3 * pulse)})`);
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, width, height);
+
+      // Expanding crimson rupture shockwave from the Central Pressure Gauge / Hub
+      if (t < 0.95) {
+        ctx.globalCompositeOperation = 'lighter';
+        const ringR = this.hubRadius + t * Math.max(width, height) * 0.55;
+        const ringAlpha = Math.max(0, (1 - t) * 0.85);
+        ctx.strokeStyle = `rgba(255, 92, 86, ${ringAlpha})`;
+        ctx.lineWidth = 14 * (1 - t * 0.65);
+        ctx.beginPath();
+        ctx.arc(this.cx, this.cy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(255, 212, 168, ${ringAlpha * 0.9})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(this.cx, this.cy, ringR * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 

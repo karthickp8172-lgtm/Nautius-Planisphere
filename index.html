@@ -369,6 +369,38 @@
         </div>
       </div>
     </div>
+
+    <!-- Critical Pressure Failure Overlay -->
+    <div id="challengeFailedOverlay" class="level-complete-overlay failure-overlay" aria-hidden="true">
+      <div class="complete-card failure-card">
+        <div class="complete-badge failure-badge">
+          <span class="pulse-dot danger"></span>
+          <span>CRITICAL OVERPRESSURE</span>
+        </div>
+        <h2 class="complete-title failure-title">Chamber Ruptured</h2>
+        <p class="complete-desc">
+          Central pressure remained in the Critical Zone too long, destabilizing the star-wheel housing. Vent or drain ballast early to stay in Safe pressure.
+        </p>
+        <div class="complete-stats">
+          <div class="cstat">
+            <span class="cstat-label">Level</span>
+            <span class="cstat-value" id="failLevel">LEVEL I</span>
+          </div>
+          <div class="cstat">
+            <span class="cstat-label">Targets Locked</span>
+            <span class="cstat-value cyan" id="failTargets">0 / 2</span>
+          </div>
+          <div class="cstat">
+            <span class="cstat-label">Peak Pressure</span>
+            <span class="cstat-value danger" id="failPeak">98%</span>
+          </div>
+        </div>
+        <div class="complete-actions">
+          <button id="restartChallengeBtn" class="complete-btn danger-btn" type="button">Restart Challenge</button>
+          <button id="failedMenuBtn" class="complete-btn secondary" type="button">Title Menu</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Scripts (classic deferred order so file:// and http:// both work cleanly) -->

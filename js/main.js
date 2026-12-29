@@ -35,6 +35,8 @@
       this.displayDepth = 4218;
       this.toastTimer = null;
       this.completeTimer = null;
+      this.failTimer = null;
+      this.shakeTime = 0;
       this.levelStartTime = 0;
       this.tutorialSeen = false;
       this.keys = new Set();
@@ -89,6 +91,12 @@
         nextLevelBtn: document.getElementById('nextLevelBtn'),
         replayLevelBtn: document.getElementById('replayLevelBtn'),
         inspectPortalBtn: document.getElementById('inspectPortalBtn'),
+        challengeFailedOverlay: document.getElementById('challengeFailedOverlay'),
+        failLevel: document.getElementById('failLevel'),
+        failTargets: document.getElementById('failTargets'),
+        failPeak: document.getElementById('failPeak'),
+        restartChallengeBtn: document.getElementById('restartChallengeBtn'),
+        failedMenuBtn: document.getElementById('failedMenuBtn'),
         levelButtons: document.querySelectorAll('.lvl-pill'),
         tutorialBtn: document.getElementById('tutorialBtn'),
         pressureTutorial: document.getElementById('pressureTutorial'),
@@ -205,6 +213,12 @@
       if (this.els.inspectPortalBtn) {
         this.els.inspectPortalBtn.addEventListener('click', () => this.hideLevelComplete());
       }
+      if (this.els.restartChallengeBtn) {
+        this.els.restartChallengeBtn.addEventListener('click', () => this.selectLevel(this.planisphere.levelIndex + 1));
+      }
+      if (this.els.failedMenuBtn) {
+        this.els.failedMenuBtn.addEventListener('click', () => this.returnToTitle());
+      }
       if (this.els.tutorialBtn) {
         this.els.tutorialBtn.addEventListener('click', () => this.showPressureTutorial());
       }
@@ -270,6 +284,7 @@
 
       // Pointer tracking, dual-node / hub dragging & sonar clicks
       this.canvas.addEventListener('pointermove', (e) => {
+        if (this.planisphere.failed) return;
         const rect = this.canvas.getBoundingClientRect();
         this.pointer.x = e.clientX - rect.left;
         this.pointer.y = e.clientY - rect.top;
@@ -294,6 +309,7 @@
 
       this.canvas.addEventListener('pointerdown', (e) => {
         if (this.mode !== 'playing') return;
+        if (this.planisphere.failed) return;
         const rect = this.canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
@@ -336,6 +352,7 @@
       // Smooth mouse wheel rotation over either node or central hub (Shift toggles Wheel/Mask)
       this.canvas.addEventListener('wheel', (e) => {
         if (this.mode !== 'playing') return;
+        if (this.planisphere.failed) return;
         const rect = this.canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
@@ -372,6 +389,16 @@
         }
 
         if (e.repeat) return;
+
+        if (this.planisphere.failed) {
+          if (k === 'r' || e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            this.selectLevel(this.planisphere.levelIndex + 1);
+          } else if (e.key === 'Escape') {
+            this.returnToTitle();
+          }
+          return;
+        }
 
         if (e.key === ' ') {
           this.triggerSonar();
@@ -482,7 +509,10 @@
 
     selectLevel(levelNum) {
       clearTimeout(this.completeTimer);
+      clearTimeout(this.failTimer);
+      this.shakeTime = 0;
       this.hideLevelComplete();
+      this.hideChallengeFailed();
       this.planisphere.loadLevel(levelNum);
       this.levelStartTime = this.time;
       this._syncClutchUI();
@@ -527,9 +557,30 @@
       this.els.levelCompleteOverlay.setAttribute('aria-hidden', 'true');
     }
 
+    showChallengeFailed() {
+      if (!this.els.challengeFailedOverlay) return;
+      const pz = this.planisphere.getPuzzleStatus();
+      const pi = this.planisphere.getPressureInfo();
+      const locked = this.planisphere.completedConstellations[0].length + this.planisphere.completedConstellations[1].length;
+      if (this.els.failLevel) this.els.failLevel.textContent = `LEVEL ${pz.levelRoman}`;
+      if (this.els.failTargets) this.els.failTargets.textContent = `${locked} / ${pz.totalSteps * 2}`;
+      if (this.els.failPeak) this.els.failPeak.textContent = `${pi.peakPct}%`;
+      this.els.challengeFailedOverlay.classList.add('visible');
+      this.els.challengeFailedOverlay.setAttribute('aria-hidden', 'false');
+    }
+
+    hideChallengeFailed() {
+      if (!this.els.challengeFailedOverlay) return;
+      this.els.challengeFailedOverlay.classList.remove('visible');
+      this.els.challengeFailedOverlay.setAttribute('aria-hidden', 'true');
+    }
+
     returnToTitle() {
       clearTimeout(this.completeTimer);
+      clearTimeout(this.failTimer);
+      this.shakeTime = 0;
       this.hideLevelComplete();
+      this.hideChallengeFailed();
       this.hidePressureTutorial();
       this.mode = 'title';
       this.targetZoom = 0.94;
@@ -605,7 +656,7 @@
       this.planisphere.setLayout(cx, cy, this.width, this.height, this.zoom);
 
       // Continuous silky keyboard rotation with Shift micro-precision
-      if (this.mode === 'playing' && this.keys.size > 0) {
+      if (this.mode === 'playing' && !this.planisphere.failed && this.keys.size > 0) {
         const fine = this.keys.has('shift') ? 0.35 : 1.0;
 
         // Node α dedicated keys: Q/E (star-wheel), Z/X (horizon mask)
@@ -637,6 +688,26 @@
       this.env.update(dt);
       const pState = this.planisphere.update(dt, this.time, this.mode === 'playing', this.pointer, this.particles);
       this.particles.update(dt, this.time, this.pointer, this.env.getVentPositions());
+
+      if (pState.justFailed && this.mode === 'playing') {
+        this.keys.clear();
+        this.shakeTime = 1.15;
+        this.audio.playChamberFailure();
+        this.planisphere.triggerVent(this.particles);
+        this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy, 38, 120, 1.75);
+        this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
+        this.showToast('⚠ CRITICAL OVERPRESSURE · Chamber Ruptured!');
+        clearTimeout(this.failTimer);
+        this.failTimer = setTimeout(() => {
+          if (this.mode === 'playing' && this.planisphere.failed) {
+            this.showChallengeFailed();
+          }
+        }, 1050);
+      }
+
+      if (this.shakeTime > 0) {
+        this.shakeTime = Math.max(0, this.shakeTime - dt);
+      }
 
       if (pState.enteredCritical && this.mode === 'playing') {
         this.audio.playPressureAlert();
@@ -757,6 +828,12 @@
       const px = this.parallax.x;
       const py = this.parallax.y;
 
+      ctx.save();
+      if (this.shakeTime > 0) {
+        const s = this.shakeTime * 10;
+        ctx.translate((Math.sin(this.time * 62) * s), (Math.cos(this.time * 55) * s * 0.8));
+      }
+
       this.env.drawBackdrop(ctx, this.time, this.lightMode);
       this.env.drawGodRays(ctx, this.time, this.lightMode);
       this.env.drawFarArchitectureAndRidges(ctx, this.time, px, py);
@@ -768,9 +845,10 @@
       // HERO CENTERPIECE: Two-Node Star-Wheel Planisphere & Central Rotation Mechanism
       this.planisphere.draw(ctx, this.time, this.lightMode, this.mode === 'playing');
 
-      // LEVEL 1 REWARD: Glowing Sky Portal ascending above the central hub once solved
+      // LEVEL 1-3 REWARD: Glowing Sky Portal ascending above the central hub once solved
       if (this.mode === 'playing') {
         this.planisphere.drawSkyPortal(ctx, this.width, this.height, this.time);
+        this.planisphere.drawFailureEffect(ctx, this.width, this.height, this.time);
       }
 
       this.particles.drawSonarWaves(ctx);
@@ -791,6 +869,7 @@
         ctx.fill();
         ctx.restore();
       }
+      ctx.restore(); // end shake transform
     }
 
     _drawSearchlights(ctx) {

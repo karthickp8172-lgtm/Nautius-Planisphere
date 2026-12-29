@@ -1411,6 +1411,51 @@ body.mode-playing .game-hud {
   color: rgba(235, 212, 168, 0.58);
 }
 
+/* Critical Pressure Failure Overlay */
+.failure-overlay {
+  align-items: center;
+  padding-bottom: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(120, 12, 18, 0.25), rgba(10, 4, 8, 0.55));
+}
+
+.failure-card {
+  border-color: rgba(255, 88, 92, 0.78);
+  background: linear-gradient(180deg, rgba(46, 12, 18, 0.92) 0%, rgba(20, 6, 10, 0.96) 100%);
+  box-shadow:
+    0 24px 62px rgba(0, 0, 0, 0.68),
+    0 0 46px rgba(255, 62, 68, 0.34),
+    inset 0 1px 0 rgba(255, 164, 164, 0.32);
+}
+
+.failure-badge {
+  background: rgba(255, 68, 74, 0.2);
+  border-color: rgba(255, 110, 114, 0.65);
+  color: #ffd0d2;
+}
+
+.pulse-dot.danger {
+  background: #ff4e52;
+  box-shadow: 0 0 10px #ff4e52, 0 0 20px rgba(255, 78, 82, 0.65);
+}
+
+.failure-title {
+  background: linear-gradient(180deg, #ffe6e6 0%, #ff8286 55%, #d62d36 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.cstat-value.danger {
+  color: #ff8c90;
+}
+
+.complete-btn.danger-btn {
+  border: 1px solid #ff9a9d;
+  background: linear-gradient(180deg, rgba(168, 34, 42, 0.94), rgba(96, 18, 24, 0.98));
+  color: #fff0f0;
+  box-shadow: 0 0 22px rgba(255, 78, 82, 0.36);
+}
+
 /* Ballast slider */
 .dock-ballast {
   min-width: 138px;

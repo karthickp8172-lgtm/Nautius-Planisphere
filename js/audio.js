@@ -375,6 +375,67 @@
       osc.start(now);
       osc.stop(now + 0.36);
     }
+
+    playChamberFailure() {
+      if (!this.enabled || this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+
+      // Deep hull pressure thud
+      const sub = this.ctx.createOscillator();
+      const subG = this.ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(110, now);
+      sub.frequency.exponentialRampToValueAtTime(28, now + 0.9);
+      subG.gain.setValueAtTime(0.0001, now);
+      subG.gain.linearRampToValueAtTime(0.28, now + 0.02);
+      subG.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
+      sub.connect(subG);
+      subG.connect(this.masterGain);
+      sub.start(now);
+      sub.stop(now + 1.15);
+
+      // Descending warning klaxon pulses
+      [0, 0.32, 0.64].forEach((offset) => {
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        const f = this.ctx.createBiquadFilter();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(240, now + offset);
+        osc.frequency.linearRampToValueAtTime(135, now + offset + 0.25);
+        f.type = 'lowpass';
+        f.frequency.value = 620;
+        g.gain.setValueAtTime(0.0001, now + offset);
+        g.gain.linearRampToValueAtTime(0.095, now + offset + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.28);
+        osc.connect(f);
+        f.connect(g);
+        g.connect(this.masterGain);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.3);
+      });
+
+      // Emergency blowout hiss
+      const dur = 1.6;
+      const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.setValueAtTime(1800, now);
+      filt.frequency.exponentialRampToValueAtTime(260, now + dur);
+      filt.Q.value = 1.0;
+      const hg = this.ctx.createGain();
+      hg.gain.setValueAtTime(0.0001, now);
+      hg.gain.linearRampToValueAtTime(0.18, now + 0.05);
+      hg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(filt);
+      filt.connect(hg);
+      hg.connect(this.masterGain);
+      src.start(now);
+      src.stop(now + dur + 0.05);
+    }
   }
 
   ns.AbyssalAudio = AbyssalAudio;
