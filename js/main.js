@@ -53,6 +53,7 @@
       this.env = new ns.AbyssalEnvironment(this.width, this.height);
       this.planisphere = new ns.FourNodePlanisphere();
       this.depthWaves = new ns.CrushingDepthSystem(this.width, this.height);
+      this.hazards = new ns.AbyssalHazards(this.width, this.height);
 
       this._cacheElements();
       this._handleResize();
@@ -79,6 +80,7 @@
         evadeBtn: document.getElementById('evadeBtn'),
         shiftButtons: document.querySelectorAll('.shift-btn'),
         waveStatusPill: document.getElementById('waveStatusPill'),
+        hazardStatusPill: document.getElementById('hazardStatusPill'),
         audioToggleBtn: document.getElementById('audioToggleBtn'),
         menuBtn: document.getElementById('menuBtn'),
         clutchToggleBtn: document.getElementById('clutchToggleBtn'),
@@ -158,6 +160,7 @@
       this.particles.resize(this.width, this.height, false);
       this.env.rebuild(this.width, this.height);
       if (this.depthWaves) this.depthWaves.resize(this.width, this.height);
+      if (this.hazards) this.hazards.resize(this.width, this.height);
     }
 
     _syncClutchUI() {
@@ -533,6 +536,7 @@
       this.targetPanOffset.y = 0;
       this.prevWaveZone = 'clear';
       if (this.depthWaves) this.depthWaves.reset();
+      if (this.hazards) this.hazards.resetForLevel(initialLevel - 1);
       this.planisphere.loadLevel(initialLevel);
       if (this.els.levelButtons) {
         this.els.levelButtons.forEach((b) => b.classList.toggle('active', Number(b.dataset.level) === initialLevel));
@@ -632,6 +636,7 @@
       this.targetPanOffset.y = 0;
       this.prevWaveZone = 'clear';
       if (this.depthWaves) this.depthWaves.reset();
+      if (this.hazards) this.hazards.resetForLevel(levelNum - 1);
       this.hideLevelComplete();
       this.hideChallengeFailed();
       this.planisphere.loadLevel(levelNum);
@@ -872,6 +877,46 @@
         }
       }
 
+      // Update moving underwater hazards (pressure currents, electrical zones, drifting mines)
+      const haz = this.hazards.update(dt, this.time, this.mode === 'playing', this.planisphere, this.planisphere.puzzleSolved, this.planisphere.failed);
+      if (this.mode === 'playing' && !this.planisphere.failed && !this.planisphere.puzzleSolved) {
+        if (haz.pushX !== 0 || haz.pushY !== 0) {
+          const maxX = Math.max(90, this.width * 0.30);
+          const maxY = Math.max(70, this.height * 0.26);
+          this.targetPanOffset.x = Math.max(-maxX, Math.min(maxX, this.targetPanOffset.x + haz.pushX));
+          this.targetPanOffset.y = Math.max(-maxY, Math.min(maxY, this.targetPanOffset.y + haz.pushY));
+        }
+        if (haz.pressureAdd > 0) {
+          this.planisphere.pressureSurge = Math.min(0.45, this.planisphere.pressureSurge + haz.pressureAdd);
+        }
+        haz.joltNodes.forEach((ni) => {
+          if (!this.planisphere.nodeLockState[ni]) {
+            this.planisphere.nodes[ni].targetWheelAngle += (Math.sin(this.time * 21 + ni) * 0.35) * dt;
+          }
+        });
+        if (haz.hit) {
+          this.audio.playHazardHit(haz.hit.kind);
+          this.particles.spawnBubbleBurst(haz.hit.x, haz.hit.y, haz.hit.kind === 'obstacle' ? 14 : 8, 22, 1.25);
+          if (haz.hit.kind === 'obstacle') {
+            this.shakeTime = Math.max(this.shakeTime, 0.32);
+            this.showToast('Mine Impact · +Pressure Shock! Shift Away');
+          } else if (haz.hit.kind === 'electric') {
+            this.showToast('⚡ Voltaic Zone · Wheel Interference! Reposition');
+          } else {
+            this.showToast('Pressure Current Pushing Planisphere!');
+          }
+        }
+        if (this.els.hazardStatusPill) {
+          const label = haz.alert === 'electric' ? 'VOLTAIC!' : haz.alert === 'obstacle' ? 'IMPACT!' : haz.alert === 'current' ? 'CURRENT' : 'CLEAR';
+          const cls = haz.alert === 'electric' ? 'electric' : haz.alert === 'obstacle' ? 'crushing' : haz.alert === 'current' ? 'current' : 'clear';
+          this.els.hazardStatusPill.textContent = label;
+          this.els.hazardStatusPill.className = `wave-pill ${cls}`;
+        }
+      } else if (this.els.hazardStatusPill) {
+        this.els.hazardStatusPill.textContent = 'CLEAR';
+        this.els.hazardStatusPill.className = 'wave-pill clear';
+      }
+
       // Update subsystems
       this.env.update(dt);
       const pState = this.planisphere.update(dt, this.time, this.mode === 'playing', this.pointer, this.particles);
@@ -1063,6 +1108,7 @@
 
       if (this.mode === 'playing') {
         this.depthWaves.drawExposureWarnings(ctx, this.planisphere, this.time);
+        this.hazards.draw(ctx, this.time);
       }
 
       // LEVEL 1-3 REWARD: Glowing Sky Portal ascending above the central hub once solved
