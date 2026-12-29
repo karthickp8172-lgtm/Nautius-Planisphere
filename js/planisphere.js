@@ -509,8 +509,10 @@
 
     getTargetWheelAngle(nodeIdx) {
       const node = this.nodes[nodeIdx];
+      if (!node) return 0;
       const conIdx = this.getTargetConIndex(nodeIdx);
-      return node.bridgeAngle - node.constellations[conIdx].angle;
+      const con = conIdx !== undefined ? node.constellations[conIdx] : null;
+      return con ? node.bridgeAngle - con.angle : 0;
     }
 
     getTargetMaskAngle() {
@@ -732,10 +734,10 @@
       this.failureAnim = 0.001;
       this.overloadProgress = 1;
       this.hubVel = 0;
-      this.nodes.forEach((n) => { n.wheelVel = 0; n.maskVel = 0; });
+      this.getActiveNodes().forEach((n) => { n.wheelVel = 0; n.maskVel = 0; });
       this.pressureDriver = 'rupture';
       this.spawnRipple('hub');
-      this.nodes.forEach((_, idx) => this.spawnRipple(idx));
+      this.getActiveNodes().forEach((_, idx) => this.spawnRipple(idx));
     }
 
     getPressureInfo() {
@@ -886,8 +888,9 @@
     }
 
     getSyncDeltaDeg() {
-      const sum = this.nodes.reduce((acc, n, idx) => acc + shortestAngleDist(n.wheelAngle, this.getTargetWheelAngle(idx)), 0);
-      return Math.round(((sum / this.nodes.length) * 180) / Math.PI);
+      const active = this.getActiveNodes();
+      const sum = active.reduce((acc, n, idx) => acc + shortestAngleDist(n.wheelAngle, this.getTargetWheelAngle(idx)), 0);
+      return Math.round(((sum / Math.max(1, active.length)) * 180) / Math.PI);
     }
 
     getPuzzleStatus() {
@@ -1155,6 +1158,7 @@
       const dP = this.pressureDisplay - prevDisp;
       this.pressureTrend = Math.abs(dP) > 0.0008 ? Math.sign(dP) : 0;
 
+      // Check active 4-node or 5-node breach / rupture via exact overload calculation
       const prevZone = this.pressureZone;
       this.pressureZone = this.pressureDisplay >= 0.80 ? 'critical' : this.pressureDisplay >= 0.55 ? 'warning' : 'safe';
       const enteredCritical = isPlaying && this.pressureZone === 'critical' && prevZone !== 'critical';
@@ -1209,7 +1213,7 @@
         const triggerStep = this.autoStepTimer >= 1.55;
         if (triggerStep) this.autoStepTimer -= 1.55;
 
-        this.nodes.forEach((n, idx) => {
+        this.getActiveNodes().forEach((n, idx) => {
           if (this.nodeLockState[idx]) return; // locked node holds rock-steady!
           const cfg = this.nodeAutoModes[idx];
           if (!cfg || cfg.mode === 'manual') return;
@@ -1259,7 +1263,7 @@
           this.hubVel *= damp;
           if (Math.abs(this.hubVel) <= 0.015) this.hubVel = 0;
         }
-        this.nodes.forEach((n, idx) => {
+        this.getActiveNodes().forEach((n, idx) => {
           if (Math.abs(n.wheelVel) > 0.015) {
             n.targetWheelAngle += n.wheelVel * dt;
             n.wheelVel *= damp;
@@ -1930,7 +1934,7 @@
         ctx.restore();
       }
 
-      this.nodes.forEach((n, idx) => {
+      this.getActiveNodes().forEach((n, idx) => {
         const isSel = this.selectedTarget === n.id;
         const show = Math.max(n.hover, n.interactGlow, isSel ? 0.55 : 0);
         if (show <= 0.05) return;

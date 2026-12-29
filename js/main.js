@@ -1477,12 +1477,12 @@
       ctx.stroke();
       ctx.restore();
 
-      // Blips matching all 4 interconnected star-wheel nodes
-      const colors = ['#ffbf5c', '#38f0e2', '#c799ff', '#4ff59e'];
-      this.planisphere.nodes.forEach((n, i) => {
-        const bx = c + Math.cos(n.wheelAngle) * r * (0.42 + i * 0.11);
-        const by = c + Math.sin(n.wheelAngle) * r * (0.42 + i * 0.11);
-        ctx.fillStyle = this.planisphere.nodeLockState[i] ? '#ffffff' : colors[i];
+      // Blips matching all active interconnected star-wheel nodes (4 or 5!)
+      const colors = ['#ffbf5c', '#38f0e2', '#c799ff', '#4ff59e', '#ff9ec7'];
+      this.planisphere.getActiveNodes().forEach((n, i) => {
+        const bx = c + Math.cos(n.wheelAngle) * r * (0.36 + i * 0.105);
+        const by = c + Math.sin(n.wheelAngle) * r * (0.36 + i * 0.105);
+        ctx.fillStyle = this.planisphere.nodeLockState[i] ? '#ffffff' : colors[i % colors.length];
         ctx.beginPath();
         ctx.arc(bx, by, 2.8, 0, Math.PI * 2);
         ctx.fill();

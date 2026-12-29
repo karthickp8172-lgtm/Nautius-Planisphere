@@ -1262,8 +1262,10 @@ body.mode-playing .game-hud {
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 13px;
+  justify-content: center;
+  gap: 8px 13px;
   padding: 9px 14px;
   border-radius: 8px;
   max-width: calc(100vw - 320px);
