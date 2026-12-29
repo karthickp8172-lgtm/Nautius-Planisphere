@@ -70,15 +70,26 @@
         clutchToggleBtn: document.getElementById('clutchToggleBtn'),
         layerToggleBtn: document.getElementById('layerToggleBtn'),
         objPct: document.getElementById('objPct'),
+        objLevelTitle: document.getElementById('objLevelTitle'),
+        objSeqDots: document.getElementById('objSeqDots'),
         objProgressFill: document.getElementById('objProgressFill'),
         chipAlpha: document.getElementById('chipAlpha'),
+        chipAlphaName: document.getElementById('chipAlphaName'),
         chipAlphaMark: document.getElementById('chipAlphaMark'),
         chipBeta: document.getElementById('chipBeta'),
+        chipBetaName: document.getElementById('chipBetaName'),
         chipBetaMark: document.getElementById('chipBetaMark'),
         levelCompleteOverlay: document.getElementById('levelCompleteOverlay'),
+        completeBadgeText: document.getElementById('completeBadgeText'),
+        completeTitle: document.getElementById('completeTitle'),
+        completeDesc: document.getElementById('completeDesc'),
         completeTime: document.getElementById('completeTime'),
+        completeTargets: document.getElementById('completeTargets'),
+        completePortal: document.getElementById('completePortal'),
+        nextLevelBtn: document.getElementById('nextLevelBtn'),
         replayLevelBtn: document.getElementById('replayLevelBtn'),
         inspectPortalBtn: document.getElementById('inspectPortalBtn'),
+        levelButtons: document.querySelectorAll('.lvl-pill'),
         tutorialBtn: document.getElementById('tutorialBtn'),
         pressureTutorial: document.getElementById('pressureTutorial'),
         closeTutorialBtn: document.getElementById('closeTutorialBtn'),
@@ -176,7 +187,20 @@
         this.els.layerToggleBtn.addEventListener('click', () => this._toggleLayer());
       }
       if (this.els.replayLevelBtn) {
-        this.els.replayLevelBtn.addEventListener('click', () => this.restartLevel1());
+        this.els.replayLevelBtn.addEventListener('click', () => this.selectLevel(this.planisphere.levelIndex + 1));
+      }
+      if (this.els.nextLevelBtn) {
+        this.els.nextLevelBtn.addEventListener('click', () => {
+          const nextNum = Math.min(3, this.planisphere.levelIndex + 2);
+          this.selectLevel(nextNum);
+        });
+      }
+      if (this.els.levelButtons) {
+        this.els.levelButtons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this.selectLevel(Number(btn.dataset.level));
+          });
+        });
       }
       if (this.els.inspectPortalBtn) {
         this.els.inspectPortalBtn.addEventListener('click', () => this.hideLevelComplete());
@@ -273,6 +297,19 @@
         const rect = this.canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
+
+        const symHit = this.planisphere.hitTestConstellation(x, y);
+        if (symHit) {
+          this.planisphere.pulseSymbol(symHit.nodeIdx, symHit.conIdx);
+          const lvl = this.planisphere.getCurrentLevel();
+          const stepPos = lvl.steps.findIndex((st) => (symHit.nodeIdx === 0 ? st.alpha : st.beta) === symHit.conIdx);
+          const tag = stepPos === this.planisphere.stepIndex
+            ? `Step ${stepPos + 1} Active Target`
+            : stepPos !== -1
+              ? (stepPos < this.planisphere.stepIndex ? `Step ${stepPos + 1} Completed` : `Sequence Step ${stepPos + 1}`)
+              : 'Star Chart Symbol';
+          this.showToast(`${symHit.name} (${symHit.nodeIdx === 0 ? 'α' : 'β'}) · ${tag}`);
+        }
 
         const res = this.planisphere.pointerDown(x, y, e.shiftKey);
         if (res.type === 'node' || res.type === 'hub') {
@@ -443,23 +480,43 @@
       this.els.pressureTutorial.setAttribute('aria-hidden', 'true');
     }
 
-    restartLevel1() {
+    selectLevel(levelNum) {
       clearTimeout(this.completeTimer);
       this.hideLevelComplete();
-      this.planisphere.resetLevel1Puzzle();
+      this.planisphere.loadLevel(levelNum);
       this.levelStartTime = this.time;
       this._syncClutchUI();
       this._syncLayerUI();
+      this._syncBallastUI();
+      if (this.els.levelButtons) {
+        this.els.levelButtons.forEach((b) => b.classList.toggle('active', Number(b.dataset.level) === levelNum));
+      }
+      const pz = this.planisphere.getPuzzleStatus();
       this.planisphere.triggerVent(this.particles);
-      this.audio.playSonarPing(0.85);
-      this.showToast('Level I Reset · Align ORION (α) and LYRA (β)');
+      this.audio.playSonarPing(0.9);
+      this.showToast(`Level ${pz.levelRoman} · Align ${pz.alpha.name} (α) & ${pz.beta.name} (β)`);
+    }
+
+    restartLevel1() {
+      this.selectLevel(1);
     }
 
     showLevelComplete(elapsedSec) {
       if (!this.els.levelCompleteOverlay) return;
+      const pz = this.planisphere.getPuzzleStatus();
       const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
       const secs = String(Math.floor(elapsedSec % 60)).padStart(2, '0');
+      if (this.els.completeBadgeText) this.els.completeBadgeText.textContent = `LEVEL ${pz.levelRoman} COMPLETE`;
+      if (this.els.completeTitle) this.els.completeTitle.textContent = `${pz.portalName} Opened`;
+      if (this.els.completeDesc) {
+        this.els.completeDesc.textContent = pz.hasNextLevel
+          ? `All ${pz.totalSteps * 2} constellation targets locked in sequence. Advance to the next star-wheel challenge or inspect the portal.`
+          : 'All three abyssal sequences harmonized. The Astral Crown Super-Gate stands open across the deep!';
+      }
       if (this.els.completeTime) this.els.completeTime.textContent = `${mins}:${secs}`;
+      if (this.els.completeTargets) this.els.completeTargets.textContent = `${pz.totalSteps * 2} / ${pz.totalSteps * 2}`;
+      if (this.els.completePortal) this.els.completePortal.textContent = `TIER ${pz.portalTier}`;
+      if (this.els.nextLevelBtn) this.els.nextLevelBtn.style.display = pz.hasNextLevel ? 'inline-flex' : 'none';
       this.els.levelCompleteOverlay.classList.add('visible');
       this.els.levelCompleteOverlay.setAttribute('aria-hidden', 'false');
     }
@@ -593,25 +650,41 @@
       }
 
       if (pState.newlyLockedNode !== null && this.mode === 'playing') {
+        const pzNow = this.planisphere.getPuzzleStatus();
+        const lockName = pState.newlyLockedNode === 0 ? pzNow.alpha.name : pzNow.beta.name;
         this.audio.playNodeLock(pState.newlyLockedNode === 0 ? 1.0 : 1.26);
         this.particles.spawnBubbleBurst(
           this.planisphere.nodes[pState.newlyLockedNode].x,
           this.planisphere.nodes[pState.newlyLockedNode].y,
           14, 48, 1.1
         );
-        this.showToast(pState.newlyLockedNode === 0 ? 'ORION (α) Locked!' : 'LYRA (β) Locked!');
+        this.showToast(`${lockName} (${pState.newlyLockedNode === 0 ? 'α' : 'β'}) Locked!`);
+      }
+
+      if (pState.advancedStep && this.mode === 'playing') {
+        const pzNext = this.planisphere.getPuzzleStatus();
+        this.audio.playAlignmentChime();
+        this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
+        this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy - 20, 18, 70, 1.3);
+        this.showToast(`Step ${pzNext.stepIndex + 1}/${pzNext.totalSteps} · Now Align ${pzNext.alpha.name} (α) & ${pzNext.beta.name} (β)`);
       }
 
       if (pState.justSolved) {
+        const pzDone = this.planisphere.getPuzzleStatus();
         const elapsed = Math.max(0, this.time - this.levelStartTime);
         this.audio.playPortalActivated();
         this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
         setTimeout(() => {
           this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
         }, 420);
+        if (pzDone.portalTier >= 2) {
+          setTimeout(() => {
+            this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
+          }, 840);
+        }
         this.planisphere.triggerVent(this.particles);
-        this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy - 40, 26, 95, 1.5);
-        this.showToast('Sky Portal Activated!');
+        this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy - 40, 28, 100, 1.5);
+        this.showToast(`${pzDone.portalName} Activated!`);
         clearTimeout(this.completeTimer);
         this.completeTimer = setTimeout(() => {
           if (this.mode === 'playing' && this.planisphere.puzzleSolved) {
@@ -647,14 +720,27 @@
         if (this.els.hubCtrl) this.els.hubCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'hub');
         if (this.els.betaCtrl) this.els.betaCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'beta');
 
-        // Update Level 1 objective HUD chips & progress bar
+        // Update Multi-Level Sequence Objective HUD chips, dots & progress bar
         const pz = this.planisphere.getPuzzleStatus();
+        if (this.els.objLevelTitle) this.els.objLevelTitle.textContent = `LEVEL ${pz.levelRoman} · ${pz.levelTitle}`;
         if (this.els.objPct) this.els.objPct.textContent = `${pz.progressPct}%`;
         if (this.els.objProgressFill) this.els.objProgressFill.style.width = `${pz.progressPct}%`;
+        if (this.els.chipAlphaName) this.els.chipAlphaName.textContent = pz.alpha.name;
+        if (this.els.chipBetaName) this.els.chipBetaName.textContent = pz.beta.name;
         if (this.els.chipAlpha) this.els.chipAlpha.classList.toggle('locked', pz.alpha.locked);
         if (this.els.chipAlphaMark) this.els.chipAlphaMark.textContent = pz.alpha.locked ? '✓' : '☉';
         if (this.els.chipBeta) this.els.chipBeta.classList.toggle('locked', pz.beta.locked);
         if (this.els.chipBetaMark) this.els.chipBetaMark.textContent = pz.beta.locked ? '✓' : '☾';
+        if (this.els.objSeqDots) {
+          const sig = `${pz.levelId}-${pz.stepIndex}-${pz.solved}`;
+          if (this.els.objSeqDots.dataset.sig !== sig) {
+            this.els.objSeqDots.dataset.sig = sig;
+            this.els.objSeqDots.innerHTML = Array.from({ length: pz.totalSteps }, (_, i) => {
+              const cls = pz.solved || i < pz.stepIndex ? 'done' : i === pz.stepIndex ? 'active' : '';
+              return `<span class="seq-dot ${cls}">${pz.solved || i < pz.stepIndex ? '✓' : i + 1}</span>`;
+            }).join('');
+          }
+        }
 
         if (this.planisphere.aligned) {
           this.els.zoneStatus.textContent = 'PORTAL';

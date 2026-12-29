@@ -141,19 +141,30 @@
       </div>
     </aside>
 
-    <!-- Top Center: Level 1 Objective Banner -->
+    <!-- Top Center: Multi-Level Constellation Sequence Objective Banner -->
     <div class="hud-objective" id="levelObjective">
       <div class="obj-title-row">
         <span class="loc-dot"></span>
-        <span class="obj-title">LEVEL I · MERIDIAN GATE</span>
+        <span class="obj-title" id="objLevelTitle">LEVEL I · MERIDIAN GATE</span>
+        <div class="lvl-switcher" role="group" aria-label="Select Level">
+          <button class="lvl-pill active" type="button" data-level="1">I</button>
+          <button class="lvl-pill" type="button" data-level="2">II</button>
+          <button class="lvl-pill" type="button" data-level="3">III</button>
+        </div>
         <span class="obj-pct" id="objPct">0%</span>
       </div>
+      <div class="obj-seq-row" id="objSeqRow">
+        <span class="seq-label">SEQUENCE</span>
+        <div class="seq-dots" id="objSeqDots">
+          <span class="seq-dot active">1</span>
+        </div>
+      </div>
       <div class="obj-chips">
-        <span class="obj-chip alpha" id="chipAlpha" title="Rotate Node α so ORION faces the central bridge inside the aperture">
-          <span class="chip-mark" id="chipAlphaMark">☉</span> ORION · α
+        <span class="obj-chip alpha" id="chipAlpha">
+          <span class="chip-mark" id="chipAlphaMark">☉</span> <span id="chipAlphaName">ORION</span> · α
         </span>
-        <span class="obj-chip beta" id="chipBeta" title="Rotate Node β so LYRA faces the central bridge inside the aperture">
-          <span class="chip-mark" id="chipBetaMark">☾</span> LYRA · β
+        <span class="obj-chip beta" id="chipBeta">
+          <span class="chip-mark" id="chipBetaMark">☾</span> <span id="chipBetaName">LYRA</span> · β
         </span>
       </div>
       <div class="obj-progress-track">
@@ -331,11 +342,11 @@
       <div class="complete-card">
         <div class="complete-badge">
           <span class="pulse-dot"></span>
-          <span>LEVEL I COMPLETE</span>
+          <span id="completeBadgeText">LEVEL I COMPLETE</span>
         </div>
-        <h2 class="complete-title">Meridian Gate Opened</h2>
-        <p class="complete-desc">
-          Both star-wheel constellations aligned in harmony. The glowing sky portal now bridges the abyss to the stars above.
+        <h2 class="complete-title" id="completeTitle">Meridian Gate Opened</h2>
+        <p class="complete-desc" id="completeDesc">
+          All star-wheel constellations aligned in sequence. The glowing sky portal now bridges the abyss to the stars above.
         </p>
         <div class="complete-stats">
           <div class="cstat">
@@ -343,17 +354,18 @@
             <span class="cstat-value" id="completeTime">00:00</span>
           </div>
           <div class="cstat">
-            <span class="cstat-label">Constellations</span>
-            <span class="cstat-value cyan">ORION · LYRA</span>
+            <span class="cstat-label">Targets</span>
+            <span class="cstat-value cyan" id="completeTargets">2 / 2</span>
           </div>
           <div class="cstat">
             <span class="cstat-label">Sky Portal</span>
-            <span class="cstat-value gold">ACTIVE</span>
+            <span class="cstat-value gold" id="completePortal">TIER 1</span>
           </div>
         </div>
         <div class="complete-actions">
-          <button id="replayLevelBtn" class="complete-btn primary" type="button">Replay Level</button>
-          <button id="inspectPortalBtn" class="complete-btn secondary" type="button">Inspect Portal</button>
+          <button id="nextLevelBtn" class="complete-btn primary" type="button">Next Level</button>
+          <button id="replayLevelBtn" class="complete-btn secondary" type="button">Replay</button>
+          <button id="inspectPortalBtn" class="complete-btn secondary" type="button">Inspect</button>
         </div>
       </div>
     </div>

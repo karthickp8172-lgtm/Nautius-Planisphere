@@ -28,6 +28,62 @@
     return Math.abs(d);
   }
 
+  // Three escalating levels with multi-step constellation mask sequences
+  const LEVELS = [
+    {
+      id: 1,
+      roman: 'I',
+      title: 'MERIDIAN GATE',
+      portalTier: 1,
+      portalName: 'Luminous Horizon Gate',
+      steps: [
+        { alpha: 0, beta: 0 } // ORION + LYRA (2 targets)
+      ]
+    },
+    {
+      id: 2,
+      roman: 'II',
+      title: 'TWIN CURRENTS',
+      portalTier: 2,
+      portalName: 'Dual-Spiral Vortex Gate',
+      steps: [
+        { alpha: 1, beta: 1 }, // CASSIOPEIA + CYGNUS
+        { alpha: 4, beta: 3 }  // SCORPIUS + AQUARIUS (4 targets)
+      ]
+    },
+    {
+      id: 3,
+      roman: 'III',
+      title: 'ABYSSAL ASTROLABE',
+      portalTier: 3,
+      portalName: 'Astral Crown Super-Gate',
+      steps: [
+        { alpha: 2, beta: 2 }, // LEO + URSA MIN
+        { alpha: 3, beta: 4 }, // DRACO + PISCES
+        { alpha: 5, beta: 5 }  // URSA MAJ + CETUS (6 targets)
+      ]
+    }
+  ];
+
+  // Distinct glowing bioluminescent pattern palettes per constellation
+  const PATTERN_COLORS_ALPHA = [
+    { hex: '#ffcf6e', rgb: '255, 207, 110', style: 'diamond' },
+    { hex: '#ff9a76', rgb: '255, 154, 118', style: 'pulse' },
+    { hex: '#ffe46b', rgb: '255, 228, 107', style: 'crown' },
+    { hex: '#88f5b2', rgb: '136, 245, 178', style: 'dashed' },
+    { hex: '#ff7b61', rgb: '255, 123, 97', style: 'spark' },
+    { hex: '#fff0b8', rgb: '255, 240, 184', style: 'halo' }
+  ];
+
+  const PATTERN_COLORS_BETA = [
+    { hex: '#46f7ea', rgb: '70, 247, 234', style: 'diamond' },
+    { hex: '#80d4ff', rgb: '128, 212, 255', style: 'pulse' },
+    { hex: '#b8fff2', rgb: '184, 255, 242', style: 'crown' },
+    { hex: '#45b8ff', rgb: '69, 184, 255', style: 'dashed' },
+    { hex: '#c799ff', rgb: '199, 153, 255', style: 'spark' },
+    { hex: '#5cf5c2', rgb: '92, 245, 194', style: 'halo' }
+  ];
+
   // Hand-crafted recognizable constellation stick-figures in local normalized coords (-1..1)
   const CONSTELLATIONS_ALPHA = [
     {
@@ -295,6 +351,10 @@
       this.nodeLockState = [false, false];
       this.nodeWheelAligned = [false, false];
       this.nodeMaskAligned = [false, false];
+      this.levelIndex = 0; // 0 = Level I, 1 = Level II, 2 = Level III
+      this.stepIndex = 0;
+      this.completedConstellations = [[], []]; // completed indices per node
+      this.symbolPulse = { node: -1, conIdx: -1, life: 0 };
       this.targetConstellations = ['ORION', 'LYRA'];
       this.movesCount = 0;
 
@@ -646,8 +706,61 @@
       return normDeg(n.maskAngle);
     }
 
-    resetLevel1Puzzle() {
-      // Level 1: Start in Split mode with clear, solvable scrambled constellation & mask offsets
+    getCurrentLevel() {
+      return LEVELS[this.levelIndex] || LEVELS[0];
+    }
+
+    getCurrentStep() {
+      const lvl = this.getCurrentLevel();
+      const idx = Math.min(this.stepIndex, lvl.steps.length - 1);
+      return lvl.steps[idx];
+    }
+
+    getTargetWheelAngle(nodeIdx) {
+      const step = this.getCurrentStep();
+      const conIdx = nodeIdx === 0 ? step.alpha : step.beta;
+      const node = this.nodes[nodeIdx];
+      const bridgeAngle = nodeIdx === 0 ? 0 : Math.PI;
+      return bridgeAngle - node.constellations[conIdx].angle;
+    }
+
+    getTargetMaskAngle() {
+      return 0; // Both horizon masks open straight toward the central bridge at maskAngle = 0
+    }
+
+    hitTestConstellation(x, y) {
+      const cOrbitR = this.nodeRadius * 0.57;
+      const hitR = this.nodeRadius * 0.20;
+      for (let ni = 0; ni < this.nodes.length; ni++) {
+        const node = this.nodes[ni];
+        for (let ci = 0; ci < node.constellations.length; ci++) {
+          const con = node.constellations[ci];
+          const worldA = con.angle + node.wheelAngle;
+          const sx = node.x + Math.cos(worldA) * cOrbitR;
+          const sy = node.y + Math.sin(worldA) * cOrbitR;
+          if (Math.hypot(x - sx, y - sy) <= hitR) {
+            return { nodeIdx: ni, conIdx: ci, name: con.name, x: sx, y: sy };
+          }
+        }
+      }
+      return null;
+    }
+
+    pulseSymbol(nodeIdx, conIdx) {
+      this.symbolPulse = { node: nodeIdx, conIdx, life: 1.0 };
+    }
+
+    loadLevel(levelNum = 1) {
+      this.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, levelNum - 1));
+      this.stepIndex = 0;
+      this.completedConstellations = [[], []];
+      const step = this.getCurrentStep();
+      this.targetConstellations = [
+        this.nodes[0].constellations[step.alpha].name,
+        this.nodes[1].constellations[step.beta].name
+      ];
+
+      // Start in Split mode with clear scrambled offsets for the active sequence step
       this.coupled = false;
       this.controlLayer = 'wheel';
       this.selectedTarget = 'alpha';
@@ -667,20 +780,24 @@
       this.nodeMaskAligned = [false, false];
       this.movesCount = 0;
 
-      // Node α (ORION target at 0 rad): scramble wheel +120° and mask -45°
-      this.nodes[0].wheelAngle = (2 * Math.PI) / 3;
-      this.nodes[0].targetWheelAngle = (2 * Math.PI) / 3;
+      // Scramble wheels away from Step 1 targets proportionally to level complexity
+      const offsetA = (this.levelIndex === 0 ? 120 : this.levelIndex === 1 ? 150 : 175) * (Math.PI / 180);
+      const offsetB = -(this.levelIndex === 0 ? 120 : this.levelIndex === 1 ? 140 : 165) * (Math.PI / 180);
+      const aGoal = this.getTargetWheelAngle(0);
+      const bGoal = this.getTargetWheelAngle(1);
+
+      this.nodes[0].wheelAngle = aGoal + offsetA;
+      this.nodes[0].targetWheelAngle = aGoal + offsetA;
       this.nodes[0].wheelVel = 0;
-      this.nodes[0].maskAngle = -Math.PI / 4;
-      this.nodes[0].targetMaskAngle = -Math.PI / 4;
+      this.nodes[0].maskAngle = -Math.PI / 4 - this.levelIndex * 0.28;
+      this.nodes[0].targetMaskAngle = this.nodes[0].maskAngle;
       this.nodes[0].maskVel = 0;
 
-      // Node β (LYRA target at π rad): scramble wheel by -120° from π and mask +45° from π
-      this.nodes[1].wheelAngle = Math.PI - (2 * Math.PI) / 3;
-      this.nodes[1].targetWheelAngle = Math.PI - (2 * Math.PI) / 3;
+      this.nodes[1].wheelAngle = bGoal + offsetB;
+      this.nodes[1].targetWheelAngle = bGoal + offsetB;
       this.nodes[1].wheelVel = 0;
-      this.nodes[1].maskAngle = Math.PI + Math.PI / 4;
-      this.nodes[1].targetMaskAngle = Math.PI + Math.PI / 4;
+      this.nodes[1].maskAngle = Math.PI / 4 + this.levelIndex * 0.28;
+      this.nodes[1].targetMaskAngle = this.nodes[1].maskAngle;
       this.nodes[1].maskVel = 0;
 
       this.hubAngle = 0;
@@ -688,28 +805,50 @@
       this.hubVel = 0;
     }
 
+    resetLevel1Puzzle() {
+      this.loadLevel(1);
+    }
+
     getPuzzleStatus() {
-      const aWheelErr = shortestAngleDist(this.nodes[0].wheelAngle, this.nodes[0].targetAlignAngle);
-      const bWheelErr = shortestAngleDist(this.nodes[1].wheelAngle, this.nodes[1].targetAlignAngle);
-      const aMaskErr = shortestAngleDist(this.nodes[0].maskAngle, this.nodes[0].targetAlignAngle);
-      const bMaskErr = shortestAngleDist(this.nodes[1].maskAngle, this.nodes[1].targetAlignAngle);
+      const lvl = this.getCurrentLevel();
+      const step = this.getCurrentStep();
+      const aGoal = this.getTargetWheelAngle(0);
+      const bGoal = this.getTargetWheelAngle(1);
+      const mGoal = this.getTargetMaskAngle();
+
+      const aWheelErr = shortestAngleDist(this.nodes[0].wheelAngle, aGoal);
+      const bWheelErr = shortestAngleDist(this.nodes[1].wheelAngle, bGoal);
+      const aMaskErr = shortestAngleDist(this.nodes[0].maskAngle, mGoal);
+      const bMaskErr = shortestAngleDist(this.nodes[1].maskAngle, mGoal);
 
       const alphaPct = Math.max(0, 1 - (aWheelErr * 0.72 + aMaskErr * 0.28) / Math.PI);
       const betaPct = Math.max(0, 1 - (bWheelErr * 0.72 + bMaskErr * 0.28) / Math.PI);
+      const stepFraction = (alphaPct + betaPct) * 0.5;
+      const overallPct = this.puzzleSolved
+        ? 100
+        : Math.round(((this.stepIndex + stepFraction) / lvl.steps.length) * 100);
 
       return {
+        levelId: lvl.id,
+        levelRoman: lvl.roman,
+        levelTitle: lvl.title,
+        portalTier: lvl.portalTier,
+        portalName: lvl.portalName,
+        stepIndex: this.stepIndex,
+        totalSteps: lvl.steps.length,
+        hasNextLevel: this.levelIndex < LEVELS.length - 1,
         solved: this.puzzleSolved,
         portalProgress: this.portalProgress,
-        progressPct: this.puzzleSolved ? 100 : Math.round(((alphaPct + betaPct) * 0.5) * 100),
+        progressPct: overallPct,
         moves: this.movesCount,
         alpha: {
-          name: 'ORION',
+          name: this.nodes[0].constellations[step.alpha].name,
           wheelAligned: this.nodeWheelAligned[0],
           maskAligned: this.nodeMaskAligned[0],
           locked: this.nodeLockState[0]
         },
         beta: {
-          name: 'LYRA',
+          name: this.nodes[1].constellations[step.beta].name,
           wheelAligned: this.nodeWheelAligned[1],
           maskAligned: this.nodeMaskAligned[1],
           locked: this.nodeLockState[1]
@@ -718,13 +857,14 @@
     }
 
     alignAllNodes() {
-      this.nodes.forEach((node) => {
-        const currentOffset = node.wheelAngle - node.targetAlignAngle;
+      this.nodes.forEach((node, idx) => {
+        const goal = this.getTargetWheelAngle(idx);
+        const currentOffset = node.wheelAngle - goal;
         const turns = Math.round(currentOffset / (Math.PI * 2));
-        node.targetWheelAngle = node.targetAlignAngle + turns * Math.PI * 2;
-        // Open horizon masks straight across the inward constellation window
-        const maskTurns = Math.round((node.maskAngle - node.targetAlignAngle) / (Math.PI * 2));
-        node.targetMaskAngle = node.targetAlignAngle + maskTurns * Math.PI * 2;
+        node.targetWheelAngle = goal + turns * Math.PI * 2;
+        const mGoal = this.getTargetMaskAngle();
+        const maskTurns = Math.round((node.maskAngle - mGoal) / (Math.PI * 2));
+        node.targetMaskAngle = mGoal + maskTurns * Math.PI * 2;
       });
       const hubTurns = Math.round(this.hubAngle / (Math.PI * 2));
       this.targetHubAngle = hubTurns * Math.PI * 2;
@@ -733,12 +873,12 @@
     getNodeDeg(index) {
       const n = this.nodes[index];
       if (!n) return 0;
-      return normDeg(n.wheelAngle - n.targetAlignAngle);
+      return normDeg(n.wheelAngle - this.getTargetWheelAngle(index));
     }
 
     getSyncDeltaDeg() {
-      const d0 = shortestAngleDist(this.nodes[0].wheelAngle, this.nodes[0].targetAlignAngle);
-      const d1 = shortestAngleDist(this.nodes[1].wheelAngle, this.nodes[1].targetAlignAngle);
+      const d0 = shortestAngleDist(this.nodes[0].wheelAngle, this.getTargetWheelAngle(0));
+      const d1 = shortestAngleDist(this.nodes[1].wheelAngle, this.getTargetWheelAngle(1));
       return Math.round((((d0 + d1) * 0.5) * 180) / Math.PI);
     }
 
@@ -1032,15 +1172,24 @@
         }
       }
 
-      // Level 1 Puzzle Alignment validation (star-wheel constellation + horizon mask framing)
+      // Decay interactive constellation symbol pulse
+      if (this.symbolPulse.life > 0) {
+        this.symbolPulse.life = Math.max(0, this.symbolPulse.life - dt * 1.4);
+      }
+
+      // Multi-stage Constellation Sequence Alignment validation
+      const lvl = this.getCurrentLevel();
+      const step = this.getCurrentStep();
       const wheelTol = (14 * Math.PI) / 180;
       const maskTol = (38 * Math.PI) / 180;
       const prevLocks = [this.nodeLockState[0], this.nodeLockState[1]];
       let newlyLockedNode = null;
+      let advancedStep = false;
 
       this.nodes.forEach((n, idx) => {
-        const wErr = shortestAngleDist(n.wheelAngle, n.targetAlignAngle);
-        const mErr = shortestAngleDist(n.maskAngle, n.targetAlignAngle);
+        const goal = this.getTargetWheelAngle(idx);
+        const wErr = shortestAngleDist(n.wheelAngle, goal);
+        const mErr = shortestAngleDist(n.maskAngle, this.getTargetMaskAngle());
         this.nodeWheelAligned[idx] = wErr <= wheelTol;
         this.nodeMaskAligned[idx] = mErr <= maskTol;
         const lockedNow = isPlaying && (this.puzzleSolved || (this.nodeWheelAligned[idx] && this.nodeMaskAligned[idx]));
@@ -1051,26 +1200,55 @@
         }
       });
 
-      this.aligned = isPlaying && (this.puzzleSolved || (this.nodeLockState[0] && this.nodeLockState[1]));
+      const bothStepLocked = isPlaying && this.nodeLockState[0] && this.nodeLockState[1];
       let justSolved = false;
-      if (this.aligned && !this.puzzleSolved) {
-        this.puzzleSolved = true;
-        justSolved = true;
-        // Smoothly snap both constellations & masks to exact perfection
-        this.alignAllNodes();
-        this.hubVel = 0;
-        this.nodes[0].wheelVel = 0;
-        this.nodes[0].maskVel = 0;
-        this.nodes[1].wheelVel = 0;
-        this.nodes[1].maskVel = 0;
+      if (bothStepLocked && !this.puzzleSolved) {
+        // Record completed constellations for glowing circuitry arcs
+        if (!this.completedConstellations[0].includes(step.alpha)) this.completedConstellations[0].push(step.alpha);
+        if (!this.completedConstellations[1].includes(step.beta)) this.completedConstellations[1].push(step.beta);
+
+        if (this.stepIndex < lvl.steps.length - 1) {
+          // Advance to next constellation sequence step!
+          this.stepIndex++;
+          advancedStep = true;
+          const nextStep = this.getCurrentStep();
+          this.targetConstellations = [
+            this.nodes[0].constellations[nextStep.alpha].name,
+            this.nodes[1].constellations[nextStep.beta].name
+          ];
+          this.nodeLockState = [false, false];
+          this.nodeWheelAligned = [false, false];
+          this.nodeMaskAligned = [false, false];
+          this.spawnRipple('hub');
+        } else {
+          // All sequence steps complete — activate full tiered Sky Portal!
+          this.puzzleSolved = true;
+          justSolved = true;
+          this.alignAllNodes();
+          this.hubVel = 0;
+          this.nodes[0].wheelVel = 0;
+          this.nodes[0].maskVel = 0;
+          this.nodes[1].wheelVel = 0;
+          this.nodes[1].maskVel = 0;
+        }
+      }
+
+      this.aligned = isPlaying && this.puzzleSolved;
+
+      // Sky portal charges up progressively as sequence steps complete!
+      const partialPortal = this.puzzleSolved ? 1.0 : (this.stepIndex / lvl.steps.length) * 0.42;
+      if (this.portalProgress < partialPortal) {
+        this.portalProgress = Math.min(partialPortal, this.portalProgress + dt * (this.puzzleSolved ? 0.72 : 0.45));
+      } else if (!this.puzzleSolved && this.stepIndex === 0) {
+        this.portalProgress = Math.max(0, this.portalProgress - dt * 1.5);
       }
 
       if (this.aligned) {
         this.alignmentPulse = Math.min(1, this.alignmentPulse + dt * 2.5);
-        this.portalProgress = Math.min(1, this.portalProgress + dt * 0.72);
+      } else if (advancedStep) {
+        this.alignmentPulse = 0.75;
       } else {
-        this.alignmentPulse = Math.max(0, this.alignmentPulse - dt * 1.8);
-        this.portalProgress = Math.max(0, this.portalProgress - dt * 1.5);
+        this.alignmentPulse = Math.max(0, this.alignmentPulse - dt * 1.6);
       }
 
       // Animate rising starlight sparks inside the Sky Portal
@@ -1096,7 +1274,7 @@
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.needleAngle += diff * Math.min(1, dt * 6);
 
-      return { justAligned, justSolved, newlyLockedNode, detentCrossed, enteredCritical, enteredWarning };
+      return { justAligned, justSolved, advancedStep, newlyLockedNode, detentCrossed, enteredCritical, enteredWarning };
     }
 
     draw(ctx, time, lightMode, isPlaying = true) {
@@ -1443,7 +1621,34 @@
       }
       ctx.restore();
 
-      // 4. Concentric golden & cyan rotating rune rings framing the portal lip
+      // 4. Concentric golden & cyan rotating rune rings framing the portal lip (escalates with Tier 1 / 2 / 3!)
+      const tier = this.getCurrentLevel().portalTier;
+
+      // Tier 2 & 3: Twin curved astral energy bridges connecting Node α (amber) & Node β (cyan) up into the portal!
+      if (tier >= 2) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const n0 = this.nodes[0];
+        const n1 = this.nodes[1];
+
+        ctx.strokeStyle = `rgba(255, 204, 112, ${0.58 * ease})`;
+        ctx.lineWidth = tier === 3 ? 3.8 : 2.6;
+        ctx.setLineDash([10, 12]);
+        ctx.lineDashOffset = -time * 52;
+        ctx.beginPath();
+        ctx.moveTo(n0.x, n0.y - this.nodeRadius * 0.85);
+        ctx.quadraticCurveTo(n0.x + (portalX - n0.x) * 0.25, portalY + 25, portalX - rx * 0.72, portalY);
+        ctx.stroke();
+
+        ctx.strokeStyle = `rgba(72, 248, 236, ${0.62 * ease})`;
+        ctx.beginPath();
+        ctx.moveTo(n1.x, n1.y - this.nodeRadius * 0.85);
+        ctx.quadraticCurveTo(n1.x + (portalX - n1.x) * 0.25, portalY + 25, portalX + rx * 0.72, portalY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.translate(portalX, portalY);
       ctx.strokeStyle = `rgba(255, 224, 148, ${0.88 * ease})`;
@@ -1460,6 +1665,34 @@
       ctx.ellipse(0, 0, rx * 1.12, ry * 1.24, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Tier 2+: counter-rotating outer spiral ring
+      if (tier >= 2) {
+        ctx.strokeStyle = `rgba(255, 196, 108, ${0.72 * ease})`;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([6, 14]);
+        ctx.lineDashOffset = time * 36;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx * 1.26, ry * 1.48, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Tier 3: Astral Crown radiating starburst prism rays
+      if (tier >= 3) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 12; i++) {
+          const a = (i * Math.PI * 2) / 12 + time * 0.28;
+          ctx.strokeStyle = i % 2 === 0 ? `rgba(255, 224, 140, ${0.38 * ease})` : `rgba(120, 255, 248, ${0.38 * ease})`;
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * rx * 1.02, Math.sin(a) * ry * 1.02);
+          ctx.lineTo(Math.cos(a) * rx * 1.56, Math.sin(a) * ry * 2.05);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
       // Orbiting starlight nodes ascending from the central hub to the portal
       ctx.globalCompositeOperation = 'lighter';
@@ -1570,7 +1803,8 @@
 
         // Floating live angle & direction badge above the node
         const badgeY = -R * 1.23;
-        const wDeg = String(normDeg(node.wheelAngle - node.targetAlignAngle)).padStart(3, '0');
+        const nIdx = node.id === 'alpha' ? 0 : 1;
+        const wDeg = String(normDeg(node.wheelAngle - this.getTargetWheelAngle(nIdx))).padStart(3, '0');
         const mDeg = String(normDeg(node.maskAngle)).padStart(3, '0');
         const dirGlyph = node.interactGlow > 0.12 ? (dir >= 0 ? ' ↻' : ' ↺') : '';
         const text = `W ${wDeg}°  ·  M ${mDeg}°${dirGlyph}`;
@@ -1826,34 +2060,83 @@
         ctx.fill();
       }
 
-      // Visible engraved constellation symbols arranged evenly around the star wheel!
+      // Visible engraved constellation symbols with unique glowing patterns & sequence badges!
       const cOrbitR = R * 0.57;
       const cScale = R * 0.19;
+      const lvl = this.getCurrentLevel();
+      const step = this.getCurrentStep();
+      const nodeIdx = node.id === 'alpha' ? 0 : 1;
+      const activeConIdx = nodeIdx === 0 ? step.alpha : step.beta;
+      const patList = nodeIdx === 0 ? PATTERN_COLORS_ALPHA : PATTERN_COLORS_BETA;
+      const completedSet = this.completedConstellations[nodeIdx] || [];
+
+      // Draw glowing circuitry arcs connecting completed sequence constellations
+      if (completedSet.length >= 2) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(${p.accentRgb}, 0.42)`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        completedSet.forEach((ci, k) => {
+          const c = node.constellations[ci];
+          const px = Math.cos(c.angle) * cOrbitR;
+          const py = Math.sin(c.angle) * cOrbitR;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
+
       node.constellations.forEach((con, idx) => {
         const cx = Math.cos(con.angle) * cOrbitR;
         const cy = Math.sin(con.angle) * cOrbitR;
-        const isPrimary = idx === 0;
+        const pat = patList[idx % patList.length];
+        const isActive = idx === activeConIdx;
+        const isCompleted = completedSet.includes(idx);
+        const seqPos = lvl.steps.findIndex((st) => (nodeIdx === 0 ? st.alpha : st.beta) === idx);
+        const isPulsed = this.symbolPulse.node === nodeIdx && this.symbolPulse.conIdx === idx && this.symbolPulse.life > 0;
 
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(con.angle + Math.PI / 2);
 
-        // Subtle luminous backing medallion on primary alignment constellation
-        if (isPrimary) {
-          const mg = ctx.createRadialGradient(0, 0, 2, 0, 0, cScale * 1.45);
-          mg.addColorStop(0, `rgba(${p.accentRgb}, ${this.aligned ? 0.34 : 0.18})`);
+        // Unique glowing backing medallion for active, completed, or clicked symbols
+        if (isActive || isCompleted || isPulsed) {
+          const pulseBoost = isActive ? (0.85 + 0.15 * Math.sin(time * 4.2)) : 1;
+          const rad = cScale * (isPulsed ? 1.8 : 1.55);
+          const mg = ctx.createRadialGradient(0, 0, 2, 0, 0, rad);
+          mg.addColorStop(0, `rgba(${pat.rgb}, ${(isCompleted ? 0.36 : isActive ? 0.30 : 0.42 * this.symbolPulse.life) * pulseBoost})`);
           mg.addColorStop(1, 'rgba(0,0,0,0)');
           ctx.fillStyle = mg;
           ctx.beginPath();
-          ctx.arc(0, 0, cScale * 1.45, 0, Math.PI * 2);
+          ctx.arc(0, 0, rad, 0, Math.PI * 2);
           ctx.fill();
+
+          if (isActive && !isCompleted) {
+            // Subtle orbiting rune ring around the active sequence constellation
+            ctx.save();
+            ctx.strokeStyle = `rgba(${pat.rgb}, ${0.58 * pulseBoost})`;
+            ctx.lineWidth = 1.1;
+            ctx.setLineDash([5, 6]);
+            ctx.lineDashOffset = -time * 24;
+            ctx.beginPath();
+            ctx.arc(0, 0, cScale * 0.92, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
         }
 
-        // Constellation connecting lines
-        ctx.strokeStyle = isPrimary
-          ? `rgba(${p.accentRgb}, ${this.aligned ? 0.98 : 0.85})`
-          : `rgba(${p.accentRgb}, 0.56)`;
-        ctx.lineWidth = isPrimary ? 1.8 : 1.25;
+        // Distinct glowing pattern line styling
+        ctx.strokeStyle = isCompleted
+          ? '#fff8dc'
+          : isActive
+            ? pat.hex
+            : `rgba(${pat.rgb}, 0.52)`;
+        ctx.lineWidth = isActive || isCompleted ? 2.0 : 1.25;
+        if (pat.style === 'dashed' && !isCompleted && !isActive) {
+          ctx.setLineDash([3, 3]);
+        }
         ctx.beginPath();
         con.edges.forEach(([a, b]) => {
           const sa = con.stars[a];
@@ -1862,36 +2145,65 @@
           ctx.lineTo(sb[0] * cScale, sb[1] * cScale);
         });
         ctx.stroke();
+        ctx.setLineDash([]);
 
-        // Bright star nodes
+        // Glowing star nodes (with 4-point astral flare on active/completed stars!)
         con.stars.forEach(([sx, sy], si) => {
           const px = sx * cScale;
           const py = sy * cScale;
-          const starR = (si === 0 && isPrimary ? 3.2 : 2.1) * (R / 145);
+          const starR = (si === 0 && (isActive || isCompleted) ? 3.4 : isActive ? 2.5 : 2.0) * (R / 145);
 
-          ctx.fillStyle = p.accentBright;
-          ctx.shadowColor = p.accent;
-          ctx.shadowBlur = isPrimary ? 8 : 4;
+          ctx.fillStyle = isCompleted ? '#ffffff' : pat.hex;
+          ctx.shadowColor = pat.hex;
+          ctx.shadowBlur = isActive || isCompleted ? 10 : 4;
           ctx.beginPath();
           ctx.arc(px, py, starR, 0, Math.PI * 2);
           ctx.fill();
+
+          if ((isActive || isCompleted) && si % 2 === 0) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.moveTo(px - starR * 1.9, py);
+            ctx.lineTo(px + starR * 1.9, py);
+            ctx.moveTo(px, py - starR * 1.9);
+            ctx.lineTo(px, py + starR * 1.9);
+            ctx.stroke();
+          }
         });
         ctx.shadowBlur = 0;
 
-        // Crisp micro constellation label
-        ctx.fillStyle = isPrimary ? p.accentBright : `rgba(${p.accentRgb}, 0.72)`;
+        // Crisp constellation label + Sequence index badge (1 / 2 / 3 or ✓)
+        ctx.fillStyle = isCompleted ? '#fff8dc' : isActive ? pat.hex : `rgba(${pat.rgb}, 0.74)`;
         ctx.font = `600 ${Math.max(7, Math.round(R * 0.056))}px "JetBrains Mono", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.fillText(con.name, 0, cScale * 0.68);
 
+        if (seqPos !== -1) {
+          const bx = cScale * 0.68;
+          const by = -cScale * 0.68;
+          ctx.fillStyle = isCompleted ? '#2fe8be' : isActive ? pat.hex : 'rgba(10, 28, 42, 0.85)';
+          ctx.strokeStyle = isCompleted ? '#d8fff4' : pat.hex;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(bx, by, 7.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = isCompleted || isActive ? '#051622' : pat.hex;
+          ctx.font = '700 8px "JetBrains Mono", monospace';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(isCompleted ? '✓' : String(seqPos + 1), bx, by + 0.5);
+        }
+
         ctx.restore();
       });
 
-      // Glowing alignment keystone diamond attached to the primary constellation axis
-      const kx = Math.cos(node.targetAlignAngle) * (R * 0.855);
-      const ky = Math.sin(node.targetAlignAngle) * (R * 0.855);
-      this._drawKeystone(ctx, kx, ky, Math.max(5.5, R * 0.048), p.accent, this.aligned, time);
+      // Glowing alignment keystone diamond mounted right on the ACTIVE target constellation
+      const activeCon = node.constellations[activeConIdx];
+      const kx = Math.cos(activeCon.angle) * (R * 0.855);
+      const ky = Math.sin(activeCon.angle) * (R * 0.855);
+      this._drawKeystone(ctx, kx, ky, Math.max(5.5, R * 0.05), patList[activeConIdx % patList.length].hex, this.aligned, time);
 
       ctx.restore(); // end rotating starfield
 
@@ -2291,7 +2603,9 @@
       ctx.save();
       ctx.font = `600 ${fontSize}px "JetBrains Mono", monospace`;
       const locked = this.nodeLockState[node.id === 'alpha' ? 0 : 1];
-      const text = locked ? `✓ ${node.symbol} · ${node.id === 'alpha' ? 'ORION' : 'LYRA'} LOCKED` : `NODE ${node.symbol} · ${node.title}`;
+      const step = this.getCurrentStep();
+      const targetName = node.constellations[node.id === 'alpha' ? step.alpha : step.beta].name;
+      const text = locked ? `✓ ${node.symbol} · ${targetName} LOCKED` : `NODE ${node.symbol} · ${targetName}`;
       const w = ctx.measureText(text).width + padX * 2 + 12;
       const h = fontSize + 10;
 
