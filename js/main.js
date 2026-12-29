@@ -36,6 +36,7 @@
       this.toastTimer = null;
       this.completeTimer = null;
       this.levelStartTime = 0;
+      this.tutorialSeen = false;
       this.keys = new Set();
 
       // Subsystems
@@ -78,6 +79,11 @@
         completeTime: document.getElementById('completeTime'),
         replayLevelBtn: document.getElementById('replayLevelBtn'),
         inspectPortalBtn: document.getElementById('inspectPortalBtn'),
+        tutorialBtn: document.getElementById('tutorialBtn'),
+        pressureTutorial: document.getElementById('pressureTutorial'),
+        closeTutorialBtn: document.getElementById('closeTutorialBtn'),
+        hullValue: document.getElementById('hullValue'),
+        hullBarFill: document.getElementById('hullBarFill'),
         alphaCtrl: document.querySelector('.ring-control.node-alpha'),
         hubCtrl: document.querySelector('.ring-control.hub-drive'),
         betaCtrl: document.querySelector('.ring-control.node-beta'),
@@ -170,6 +176,12 @@
       }
       if (this.els.inspectPortalBtn) {
         this.els.inspectPortalBtn.addEventListener('click', () => this.hideLevelComplete());
+      }
+      if (this.els.tutorialBtn) {
+        this.els.tutorialBtn.addEventListener('click', () => this.showPressureTutorial());
+      }
+      if (this.els.closeTutorialBtn) {
+        this.els.closeTutorialBtn.addEventListener('click', () => this.hidePressureTutorial());
       }
 
       // Ballast trim slider
@@ -381,6 +393,24 @@
       }, 280);
 
       this.showToast('Level I · Align ORION (α) and LYRA (β) inside the apertures');
+      if (!this.tutorialSeen) {
+        setTimeout(() => {
+          if (this.mode === 'playing') this.showPressureTutorial();
+        }, 700);
+      }
+    }
+
+    showPressureTutorial() {
+      if (!this.els.pressureTutorial) return;
+      this.els.pressureTutorial.classList.add('visible');
+      this.els.pressureTutorial.setAttribute('aria-hidden', 'false');
+    }
+
+    hidePressureTutorial() {
+      if (!this.els.pressureTutorial) return;
+      this.tutorialSeen = true;
+      this.els.pressureTutorial.classList.remove('visible');
+      this.els.pressureTutorial.setAttribute('aria-hidden', 'true');
     }
 
     restartLevel1() {
@@ -413,6 +443,7 @@
     returnToTitle() {
       clearTimeout(this.completeTimer);
       this.hideLevelComplete();
+      this.hidePressureTutorial();
       this.mode = 'title';
       this.targetZoom = 0.94;
       this.planisphere.pointerUp();
@@ -505,6 +536,13 @@
       const pState = this.planisphere.update(dt, this.time, this.mode === 'playing', this.pointer, this.particles);
       this.particles.update(dt, this.time, this.pointer, this.env.getVentPositions());
 
+      if (pState.enteredCritical && this.mode === 'playing') {
+        this.audio.playPressureAlert();
+        this.showToast('⚠ CRITICAL PRESSURE · Planisphere Unstable! Press V to Vent');
+      } else if (pState.enteredWarning && this.mode === 'playing') {
+        this.showToast('Pressure Warning · Lower Ballast Trim or Vent (V)');
+      }
+
       if (pState.detentCrossed !== null && this.mode === 'playing') {
         this.audio.playGearTick(pState.detentCrossed === 0 ? 0.88 : 1.12);
       }
@@ -540,8 +578,18 @@
       // Live HUD Telemetry
       this.displayDepth += (this.depth - this.displayDepth) * Math.min(1, dt * 4);
       if (this.mode === 'playing') {
-        const roundedDepth = Math.round(this.displayDepth);
-        if (this.els.pressureValue) this.els.pressureValue.textContent = String(Math.round(roundedDepth / 10));
+        // Live Central Pressure Gauge telemetry synced with top-left bar
+        const pInfo = this.planisphere.getPressureInfo();
+        if (this.els.pressureValue) this.els.pressureValue.textContent = String(pInfo.atm);
+        if (this.els.hullValue) {
+          this.els.hullValue.textContent = `${pInfo.zone.toUpperCase()} · ${pInfo.pct}%`;
+        }
+        if (this.els.hullBarFill) {
+          this.els.hullBarFill.style.width = `${pInfo.pct}%`;
+          this.els.hullBarFill.classList.toggle('zone-safe', pInfo.zone === 'safe');
+          this.els.hullBarFill.classList.toggle('zone-warning', pInfo.zone === 'warning');
+          this.els.hullBarFill.classList.toggle('zone-critical', pInfo.zone === 'critical');
+        }
         if (this.els.nodeAlphaReadout) this.els.nodeAlphaReadout.textContent = String(this.planisphere.getNodeDeg(0)).padStart(3, '0');
         if (this.els.nodeBetaReadout) this.els.nodeBetaReadout.textContent = String(this.planisphere.getNodeDeg(1)).padStart(3, '0');
         if (this.els.alignmentReadout) this.els.alignmentReadout.textContent = String(this.planisphere.getSyncDeltaDeg()).padStart(3, '0');

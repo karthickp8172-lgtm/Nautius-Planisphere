@@ -1081,6 +1081,179 @@ body.mode-playing .game-hud {
   box-shadow: 0 0 12px rgba(255, 191, 92, 0.45);
 }
 
+.btn-qmark {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--cyan-glow);
+}
+
+/* Dynamic Pressure Bar Color States */
+.hull-bar-fill.zone-safe {
+  background: linear-gradient(90deg, #169ab8, #2fe8be);
+  box-shadow: 0 0 10px rgba(47, 232, 190, 0.55);
+}
+
+.hull-bar-fill.zone-warning {
+  background: linear-gradient(90deg, #d89024, #ffca52);
+  box-shadow: 0 0 12px rgba(255, 190, 66, 0.65);
+}
+
+.hull-bar-fill.zone-critical {
+  background: linear-gradient(90deg, #d42b34, #ff6368);
+  box-shadow: 0 0 14px rgba(255, 78, 82, 0.85);
+}
+
+/* Compact Pressure Gauge Tutorial Card */
+.pressure-tutorial {
+  position: fixed;
+  right: 22px;
+  top: 72px;
+  z-index: 28;
+  width: min(352px, calc(100vw - 32px));
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-10px) scale(0.97);
+  transition: opacity 0.45s var(--ease-smooth), transform 0.45s var(--ease-smooth);
+}
+
+.pressure-tutorial.visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.tutorial-card {
+  padding: 16px 18px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(7, 29, 43, 0.92), rgba(4, 17, 27, 0.95));
+  border: 1px solid rgba(242, 206, 138, 0.55);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.48), 0 0 24px rgba(56, 240, 226, 0.16);
+}
+
+.tutorial-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: #8cfcf2;
+  margin-bottom: 8px;
+}
+
+.tutorial-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #ffe8b8;
+  margin-bottom: 6px;
+}
+
+.tutorial-body {
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(220, 240, 244, 0.88);
+  margin-bottom: 12px;
+}
+
+.tutorial-body strong {
+  color: #ff9c9e;
+  font-weight: 600;
+}
+
+.zone-legend {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin-bottom: 12px;
+}
+
+.z-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 6px;
+  border-radius: 6px;
+  background: rgba(2, 12, 20, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.z-item strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+}
+
+.z-item small {
+  display: block;
+  font-size: 8.5px;
+  line-height: 1.25;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.z-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.z-item.safe .z-dot { background: #2fe8be; box-shadow: 0 0 8px #2fe8be; }
+.z-item.safe strong { color: #7efce0; }
+.z-item.warning .z-dot { background: #ffbe42; box-shadow: 0 0 8px #ffbe42; }
+.z-item.warning strong { color: #ffd47c; }
+.z-item.critical .z-dot { background: #ff4e52; box-shadow: 0 0 8px #ff4e52; }
+.z-item.critical strong { color: #ff8c8f; }
+
+.tutorial-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tutorial-tip {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+.tutorial-tip kbd {
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid rgba(235, 194, 122, 0.35);
+  color: #f6dca4;
+  background: rgba(8, 28, 40, 0.8);
+}
+
+.tutorial-ok-btn {
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 4px;
+  border: 1px solid #f6dca4;
+  background: linear-gradient(180deg, rgba(24, 96, 114, 0.9), rgba(10, 48, 66, 0.95));
+  color: #fff2d4;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.tutorial-ok-btn:hover {
+  filter: brightness(1.18);
+  transform: translateY(-1px);
+}
+
 /* Ballast slider */
 .dock-ballast {
   min-width: 138px;

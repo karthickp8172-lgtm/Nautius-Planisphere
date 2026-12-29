@@ -182,6 +182,9 @@
         </svg>
         <span>Vent</span>
       </button>
+      <button id="tutorialBtn" class="hud-btn icon-only" type="button" title="Pressure System Guide (?)" aria-label="Pressure System Guide">
+        <span class="btn-qmark">?</span>
+      </button>
       <button id="audioToggleBtn" class="hud-btn icon-only" type="button" title="Toggle Audio (M)" aria-label="Toggle Audio">
         <svg class="icon icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
@@ -270,6 +273,38 @@
 
     <!-- Alignment Lock Notification Toast -->
     <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
+
+    <!-- Compact Pressure Gauge Tutorial Overlay -->
+    <div id="pressureTutorial" class="pressure-tutorial" aria-hidden="true" role="dialog" aria-labelledby="tutorialHeading">
+      <div class="tutorial-card">
+        <div class="tutorial-badge">
+          <span class="pulse-dot"></span>
+          <span>BRIEFING · CENTRAL PRESSURE GAUGE</span>
+        </div>
+        <h3 id="tutorialHeading" class="tutorial-title">Keep Pressure Balanced</h3>
+        <p class="tutorial-body">
+          The central gauge monitors hydraulic stress on both star-wheels. <strong>Excessive pressure causes the planisphere to become unstable</strong> — vibrating the chamber and drifting unlocked constellations off target.
+        </p>
+        <div class="zone-legend">
+          <div class="z-item safe">
+            <span class="z-dot"></span>
+            <div><strong>SAFE</strong><small>Smooth calibration</small></div>
+          </div>
+          <div class="z-item warning">
+            <span class="z-dot"></span>
+            <div><strong>WARNING</strong><small>Trim ballast / slow spin</small></div>
+          </div>
+          <div class="z-item critical">
+            <span class="z-dot"></span>
+            <div><strong>CRITICAL</strong><small>Unstable wheel drift</small></div>
+          </div>
+        </div>
+        <div class="tutorial-footer">
+          <span class="tutorial-tip">Tip: Press <kbd>V</kbd> to Vent or lower <strong>Ballast Trim</strong></span>
+          <button id="closeTutorialBtn" class="tutorial-ok-btn" type="button">Got It</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Level I Complete Success Overlay -->
     <div id="levelCompleteOverlay" class="level-complete-overlay" aria-hidden="true">

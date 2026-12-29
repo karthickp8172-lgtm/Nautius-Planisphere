@@ -255,10 +255,19 @@
       this.gearTeethHub = 16;
       this.gearRatio = this.gearTeethHub / this.gearTeethNode; // exact meshing tooth ratio!
 
-      // Ballast chambers
+      // Ballast chambers & Central Pressure Gauge physics
       this.ballastLevel = 0.52;
       this.targetBallast = 0.52;
       this.ventTimer = 0;
+
+      // Central Pressure Gauge (0..1 normalized: <0.55 SAFE, 0.55-0.80 WARNING, >=0.80 CRITICAL)
+      this.pressure = 0.44;
+      this.pressureDisplay = 0.44;
+      this.pressureVel = 0;
+      this.pressureSurge = 0;
+      this.pressureZone = 'safe';
+      this.instability = 0;
+      this.prevPressureZone = 'safe';
 
       // Alignment resonance & Level 1 Puzzle state
       this.aligned = false;
@@ -349,11 +358,25 @@
 
     triggerVent(particles) {
       this.ventTimer = 1.65;
+      this.pressureSurge = Math.max(0, this.pressureSurge - 0.35);
       if (particles) {
         this.getBallastNozzlePositions().forEach((p) => {
           particles.spawnBubbleBurst(p.x, p.y, 14, 12, 1.3);
         });
       }
+    }
+
+    getPressureInfo() {
+      const p = Math.max(0, Math.min(1, this.pressureDisplay));
+      const zone = p >= 0.80 ? 'critical' : p >= 0.55 ? 'warning' : 'safe';
+      return {
+        normalized: p,
+        pct: Math.round(p * 100),
+        atm: Math.round(280 + p * 360),
+        zone,
+        instability: this.instability,
+        unstable: zone === 'critical'
+      };
     }
 
     getBallastNozzlePositions() {
@@ -776,6 +799,56 @@
     }
 
     update(dt, time, isPlaying, pointer, particles) {
+      // Central Pressure Gauge dynamics & damped spring needle physics
+      const spinActivity = Math.abs(this.hubVel) + Math.abs(this.nodes[0].wheelVel) + Math.abs(this.nodes[1].wheelVel);
+      if (isPlaying && !this.puzzleSolved) {
+        this.pressureSurge = Math.min(0.42, this.pressureSurge + Math.max(0, spinActivity - 0.35) * 0.14 * dt);
+      }
+      this.pressureSurge = Math.max(0, this.pressureSurge - dt * (this.ventTimer > 0 ? 0.32 : 0.11));
+
+      const trimNorm = Math.max(0, Math.min(1, (this.ballastLevel - 0.1) / 0.85));
+      const basePressure = 0.16 + Math.pow(trimNorm, 1.35) * 0.82;
+      const ventRelief = this.ventTimer > 0 ? -0.26 * Math.min(1, this.ventTimer) : 0;
+      const targetPressure = this.puzzleSolved
+        ? 0.34 // harmonious calm pressure once sky portal opens!
+        : Math.max(0.08, Math.min(0.99, basePressure + this.pressureSurge + ventRelief));
+      this.pressure = targetPressure;
+
+      // Damped harmonic spring gives smooth analog brass-needle motion
+      const stiffness = 18;
+      const damping = 6.2;
+      const force = (targetPressure - this.pressureDisplay) * stiffness - this.pressureVel * damping;
+      this.pressureVel += force * dt;
+      this.pressureDisplay = Math.max(0.02, Math.min(1.0, this.pressureDisplay + this.pressureVel * dt));
+
+      const prevZone = this.pressureZone;
+      this.pressureZone = this.pressureDisplay >= 0.80 ? 'critical' : this.pressureDisplay >= 0.55 ? 'warning' : 'safe';
+      const enteredCritical = isPlaying && this.pressureZone === 'critical' && prevZone !== 'critical';
+      const enteredWarning = isPlaying && this.pressureZone === 'warning' && prevZone === 'safe';
+
+      // Excessive (critical) pressure destabilizes the planisphere!
+      const targetInstab = this.puzzleSolved
+        ? 0
+        : this.pressureDisplay >= 0.80
+          ? Math.min(1, (this.pressureDisplay - 0.78) / 0.20)
+          : this.pressureDisplay >= 0.55
+            ? (this.pressureDisplay - 0.55) / 0.25 * 0.22
+            : 0;
+      this.instability += (targetInstab - this.instability) * Math.min(1, dt * 4.5);
+
+      if (isPlaying && !this.puzzleSolved && this.pressureZone === 'critical') {
+        // Gentle erratic pressure drift nudges unlocked wheels slightly off-axis
+        const drift = Math.sin(time * 7.2) * 0.22 * this.instability * dt;
+        const drift2 = Math.cos(time * 6.4) * 0.22 * this.instability * dt;
+        if (!this.nodeLockState[0]) this.nodes[0].targetWheelAngle += drift;
+        if (!this.nodeLockState[1]) this.nodes[1].targetWheelAngle += drift2;
+        if (particles && Math.random() < 0.35) {
+          const nozzles = this.getBallastNozzlePositions();
+          const n = nozzles[Math.floor(Math.random() * nozzles.length)];
+          particles.spawnBubbleBurst(n.x, n.y, 1, 8, 1.35);
+        }
+      }
+
       // Ballast smooth interpolation
       this.ballastLevel += (this.targetBallast - this.ballastLevel) * Math.min(1, dt * 3.5);
 
@@ -936,7 +1009,7 @@
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.needleAngle += diff * Math.min(1, dt * 6);
 
-      return { justAligned, justSolved, newlyLockedNode, detentCrossed };
+      return { justAligned, justSolved, newlyLockedNode, detentCrossed, enteredCritical, enteredWarning };
     }
 
     draw(ctx, time, lightMode, isPlaying = true) {
@@ -946,6 +1019,14 @@
       const H = this.hubRadius;
 
       ctx.save();
+
+      // Subtle mechanical vibration when excessive pressure destabilizes the planisphere
+      if (isPlaying && this.instability > 0.04) {
+        const amp = this.instability * 4.2;
+        const jx = (Math.sin(time * 38.4) + Math.cos(time * 53.1) * 0.6) * amp;
+        const jy = (Math.cos(time * 43.7) + Math.sin(time * 29.8) * 0.5) * amp;
+        ctx.translate(jx, jy);
+      }
 
       // 1. Soft dual-color abyssal ambient aura behind the twin star-wheels
       this._drawDualAura(ctx, cx, cy, R, time, lightMode);
@@ -970,10 +1051,212 @@
       this._drawNodeLabel(ctx, this.nodes[0], R, time);
       this._drawNodeLabel(ctx, this.nodes[1], R, time);
 
-      // 8. Interactive feedback ripples, selection reticle & CW/CCW rotation indicator arcs
+      // 8. Central Pressure Gauge mounted beneath the Central Rotation Mechanism
+      this._drawCentralPressureGauge(ctx, cx, cy, R, H, time, isPlaying);
+
+      // 9. Interactive feedback ripples, selection reticle & CW/CCW rotation indicator arcs
       if (isPlaying) {
         this._drawInteractionOverlays(ctx, time);
       }
+
+      ctx.restore();
+    }
+
+    _drawCentralPressureGauge(ctx, cx, cy, R, H, time, isPlaying) {
+      const gx = cx;
+      const gy = cy + Math.max(H * 2.02, R * 0.84);
+      const gr = Math.max(46, Math.min(72, R * 0.39));
+      const info = this.getPressureInfo();
+      const zoneColor = info.zone === 'critical' ? '#ff4e52' : info.zone === 'warning' ? '#ffbe42' : '#2fe8be';
+      const zoneRgb = info.zone === 'critical' ? '255, 78, 82' : info.zone === 'warning' ? '255, 190, 66' : '47, 232, 190';
+      const pulse = info.zone === 'critical' ? 0.65 + 0.35 * Math.sin(time * 9.0) : info.zone === 'warning' ? 0.8 + 0.2 * Math.sin(time * 4.2) : 1;
+
+      ctx.save();
+
+      // Connecting brass manifold pipe from central hub down into the pressure gauge
+      ctx.strokeStyle = '#5a4224';
+      ctx.lineWidth = Math.max(7, gr * 0.14);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + H * 0.88);
+      ctx.lineTo(gx, gy - gr * 0.85);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(${zoneRgb}, ${0.42 * pulse})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + H * 0.9);
+      ctx.lineTo(gx, gy - gr * 0.85);
+      ctx.stroke();
+
+      ctx.translate(gx, gy);
+
+      // Ambient danger / safe glow halo behind the gauge housing
+      const halo = ctx.createRadialGradient(0, 0, gr * 0.55, 0, 0, gr * 1.48);
+      halo.addColorStop(0, `rgba(${zoneRgb}, ${0.26 * pulse})`);
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, gr * 1.48, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pulsing outer alert ring in Critical zone
+      if (isPlaying && info.zone === 'critical') {
+        ctx.strokeStyle = `rgba(255, 78, 82, ${0.55 * pulse})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, gr * (1.12 + (1 - pulse) * 0.08), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Riveted brass dial housing
+      const bezelGrad = ctx.createLinearGradient(-gr, -gr, gr, gr);
+      bezelGrad.addColorStop(0, '#f0ce8c');
+      bezelGrad.addColorStop(0.5, '#7e5c2c');
+      bezelGrad.addColorStop(1, '#362614');
+      ctx.fillStyle = bezelGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, gr * 1.07, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Inner dark glass dial face
+      const faceGrad = ctx.createRadialGradient(0, -gr * 0.2, 4, 0, 0, gr * 0.95);
+      faceGrad.addColorStop(0, '#0f2836');
+      faceGrad.addColorStop(1, '#040e16');
+      ctx.fillStyle = faceGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, gr * 0.94, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Color-coded arc zones: 150° (bottom-left) to 390° (bottom-right) = 240° sweep
+      const startA = Math.PI * (150 / 180);
+      const totalSpan = Math.PI * (240 / 180);
+      const arcR = gr * 0.74;
+      const trackW = Math.max(6.5, gr * 0.13);
+
+      const safeEnd = startA + totalSpan * 0.55;
+      const warnEnd = startA + totalSpan * 0.80;
+      const fullEnd = startA + totalSpan;
+
+      ctx.lineCap = 'butt';
+      ctx.lineWidth = trackW;
+
+      // Dark backing track
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.beginPath();
+      ctx.arc(0, 0, arcR, startA, fullEnd);
+      ctx.stroke();
+
+      // SAFE zone (0–55%)
+      ctx.strokeStyle = info.zone === 'safe' ? '#2fe8be' : 'rgba(47, 232, 190, 0.55)';
+      ctx.beginPath();
+      ctx.arc(0, 0, arcR, startA, safeEnd);
+      ctx.stroke();
+
+      // WARNING zone (55–80%)
+      ctx.strokeStyle = info.zone === 'warning' ? '#ffbe42' : 'rgba(255, 190, 66, 0.52)';
+      ctx.beginPath();
+      ctx.arc(0, 0, arcR, safeEnd, warnEnd);
+      ctx.stroke();
+
+      // CRITICAL zone (80–100%)
+      ctx.strokeStyle = info.zone === 'critical' ? `rgba(255, 78, 82, ${0.85 + 0.15 * pulse})` : 'rgba(255, 78, 82, 0.52)';
+      ctx.beginPath();
+      ctx.arc(0, 0, arcR, warnEnd, fullEnd);
+      ctx.stroke();
+
+      // Active glowing needle fill sweep up to current pressure
+      const valA = startA + totalSpan * info.normalized;
+      ctx.save();
+      ctx.strokeStyle = zoneColor;
+      ctx.lineWidth = 2.4;
+      ctx.shadowColor = zoneColor;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(0, 0, arcR - trackW * 0.72, startA, valA);
+      ctx.stroke();
+      ctx.restore();
+
+      // Crisp dial graduation ticks
+      for (let i = 0; i <= 10; i++) {
+        const ta = startA + (i / 10) * totalSpan;
+        const innerT = gr * (i % 5 === 0 ? 0.50 : 0.57);
+        const outerT = gr * 0.65;
+        ctx.strokeStyle = i >= 8 ? '#ff8b8e' : i >= 6 ? '#ffd584' : 'rgba(210, 246, 244, 0.72)';
+        ctx.lineWidth = i % 5 === 0 ? 1.6 : 1.0;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ta) * innerT, Math.sin(ta) * innerT);
+        ctx.lineTo(Math.cos(ta) * outerT, Math.sin(ta) * outerT);
+        ctx.stroke();
+      }
+
+      // Micro zone labels inside dial arc
+      ctx.font = `700 ${Math.max(6.2, Math.round(gr * 0.12))}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#7bf5d8';
+      ctx.fillText('SAFE', -gr * 0.34, -gr * 0.04);
+      ctx.fillStyle = '#ffd580';
+      ctx.fillText('WARN', gr * 0.12, -gr * 0.38);
+      ctx.fillStyle = '#ff8b8e';
+      ctx.fillText('CRIT', gr * 0.36, -gr * 0.02);
+
+      // Animated pressure needle (with subtle jitter in Warning / stronger tremble in Critical)
+      const tremor = info.zone === 'critical'
+        ? Math.sin(time * 41) * 0.055 + Math.cos(time * 27) * 0.035
+        : info.zone === 'warning'
+          ? Math.sin(time * 16) * 0.015
+          : 0;
+      const needleA = valA + tremor;
+
+      ctx.save();
+      ctx.rotate(needleA);
+      ctx.shadowColor = zoneColor;
+      ctx.shadowBlur = info.zone === 'critical' ? 12 : 5;
+      ctx.fillStyle = '#fff5dc';
+      ctx.beginPath();
+      ctx.moveTo(gr * 0.72, 0);
+      ctx.lineTo(-gr * 0.18, -3.2);
+      ctx.lineTo(-gr * 0.18, 3.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Center needle boss cap
+      ctx.fillStyle = '#2d2316';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(5.5, gr * 0.11), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#f0ce8c';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.fillStyle = zoneColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(2.6, gr * 0.05), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Live numeric readout & zone status badge at bottom of dial
+      ctx.fillStyle = '#e8f7f8';
+      ctx.font = `700 ${Math.max(9.5, Math.round(gr * 0.21))}px "JetBrains Mono", monospace`;
+      ctx.fillText(`${info.atm}`, 0, gr * 0.34);
+
+      ctx.fillStyle = 'rgba(186, 224, 232, 0.72)';
+      ctx.font = `500 ${Math.max(6, Math.round(gr * 0.115))}px "JetBrains Mono", monospace`;
+      ctx.fillText('ATM', 0, gr * 0.51);
+
+      const badgeText = info.zone === 'critical' ? '⚠ CRITICAL' : info.zone === 'warning' ? 'WARNING' : 'SAFE';
+      ctx.font = `700 ${Math.max(7.2, Math.round(gr * 0.135))}px "JetBrains Mono", monospace`;
+      const bw = ctx.measureText(badgeText).width + 14;
+      const by = gr * 0.78;
+      ctx.fillStyle = 'rgba(4, 15, 24, 0.88)';
+      ctx.strokeStyle = zoneColor;
+      ctx.lineWidth = 1.2;
+      this._roundRect(ctx, -bw / 2, by - 8, bw, 16, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = zoneColor;
+      ctx.fillText(badgeText, 0, by + 0.5);
 
       ctx.restore();
     }
