@@ -260,11 +260,29 @@
       this.targetBallast = 0.52;
       this.ventTimer = 0;
 
-      // Alignment resonance
+      // Alignment resonance & Level 1 Puzzle state
       this.aligned = false;
       this.wasAligned = false;
       this.alignmentPulse = 0;
       this.needleAngle = 0;
+      this.puzzleSolved = false;
+      this.portalProgress = 0; // 0 = closed, 1 = fully open glowing sky portal
+      this.portalSparks = [];
+      for (let i = 0; i < 42; i++) {
+        this.portalSparks.push({
+          a: Math.random() * Math.PI * 2,
+          r: Math.random(),
+          y: Math.random(),
+          speed: 0.25 + Math.random() * 0.55,
+          size: 1.2 + Math.random() * 2.4,
+          hue: Math.random() < 0.45 ? 'gold' : 'cyan'
+        });
+      }
+      this.nodeLockState = [false, false];
+      this.nodeWheelAligned = [false, false];
+      this.nodeMaskAligned = [false, false];
+      this.targetConstellations = ['ORION', 'LYRA'];
+      this.movesCount = 0;
 
       // Interaction state
       this.hoverTarget = null; // null | { type: 'hub' | 'node', index?: 0|1 }
@@ -429,6 +447,7 @@
       const useLayer = layer || this.controlLayer;
       this.selectedTarget = index === 0 ? 'alpha' : 'beta';
       const step = dir * (Math.PI / 12); // 15° crisp mechanical click
+      this.movesCount++;
 
       if (useLayer === 'mask') {
         node.targetMaskAngle += step;
@@ -536,6 +555,71 @@
       const n = this.nodes[index];
       if (!n) return 0;
       return normDeg(n.maskAngle);
+    }
+
+    resetLevel1Puzzle() {
+      // Level 1: Start in Split mode with clear, solvable scrambled constellation & mask offsets
+      this.coupled = false;
+      this.controlLayer = 'wheel';
+      this.selectedTarget = 'alpha';
+      this.puzzleSolved = false;
+      this.aligned = false;
+      this.wasAligned = false;
+      this.alignmentPulse = 0;
+      this.portalProgress = 0;
+      this.nodeLockState = [false, false];
+      this.nodeWheelAligned = [false, false];
+      this.nodeMaskAligned = [false, false];
+      this.movesCount = 0;
+
+      // Node α (ORION target at 0 rad): scramble wheel +120° and mask -45°
+      this.nodes[0].wheelAngle = (2 * Math.PI) / 3;
+      this.nodes[0].targetWheelAngle = (2 * Math.PI) / 3;
+      this.nodes[0].wheelVel = 0;
+      this.nodes[0].maskAngle = -Math.PI / 4;
+      this.nodes[0].targetMaskAngle = -Math.PI / 4;
+      this.nodes[0].maskVel = 0;
+
+      // Node β (LYRA target at π rad): scramble wheel by -120° from π and mask +45° from π
+      this.nodes[1].wheelAngle = Math.PI - (2 * Math.PI) / 3;
+      this.nodes[1].targetWheelAngle = Math.PI - (2 * Math.PI) / 3;
+      this.nodes[1].wheelVel = 0;
+      this.nodes[1].maskAngle = Math.PI + Math.PI / 4;
+      this.nodes[1].targetMaskAngle = Math.PI + Math.PI / 4;
+      this.nodes[1].maskVel = 0;
+
+      this.hubAngle = 0;
+      this.targetHubAngle = 0;
+      this.hubVel = 0;
+    }
+
+    getPuzzleStatus() {
+      const aWheelErr = shortestAngleDist(this.nodes[0].wheelAngle, this.nodes[0].targetAlignAngle);
+      const bWheelErr = shortestAngleDist(this.nodes[1].wheelAngle, this.nodes[1].targetAlignAngle);
+      const aMaskErr = shortestAngleDist(this.nodes[0].maskAngle, this.nodes[0].targetAlignAngle);
+      const bMaskErr = shortestAngleDist(this.nodes[1].maskAngle, this.nodes[1].targetAlignAngle);
+
+      const alphaPct = Math.max(0, 1 - (aWheelErr * 0.72 + aMaskErr * 0.28) / Math.PI);
+      const betaPct = Math.max(0, 1 - (bWheelErr * 0.72 + bMaskErr * 0.28) / Math.PI);
+
+      return {
+        solved: this.puzzleSolved,
+        portalProgress: this.portalProgress,
+        progressPct: this.puzzleSolved ? 100 : Math.round(((alphaPct + betaPct) * 0.5) * 100),
+        moves: this.movesCount,
+        alpha: {
+          name: 'ORION',
+          wheelAligned: this.nodeWheelAligned[0],
+          maskAligned: this.nodeMaskAligned[0],
+          locked: this.nodeLockState[0]
+        },
+        beta: {
+          name: 'LYRA',
+          wheelAligned: this.nodeWheelAligned[1],
+          maskAligned: this.nodeMaskAligned[1],
+          locked: this.nodeLockState[1]
+        }
+      };
     }
 
     alignAllNodes() {
@@ -788,17 +872,57 @@
         }
       }
 
-      // Alignment resonance check (both nodes' star-wheel keystones pointed at the central bridge!)
-      const d0 = shortestAngleDist(this.nodes[0].wheelAngle, this.nodes[0].targetAlignAngle);
-      const d1 = shortestAngleDist(this.nodes[1].wheelAngle, this.nodes[1].targetAlignAngle);
-      const degThreshold = (9 * Math.PI) / 180;
-      this.aligned = isPlaying && d0 <= degThreshold && d1 <= degThreshold;
+      // Level 1 Puzzle Alignment validation (star-wheel constellation + horizon mask framing)
+      const wheelTol = (14 * Math.PI) / 180;
+      const maskTol = (38 * Math.PI) / 180;
+      const prevLocks = [this.nodeLockState[0], this.nodeLockState[1]];
+      let newlyLockedNode = null;
+
+      this.nodes.forEach((n, idx) => {
+        const wErr = shortestAngleDist(n.wheelAngle, n.targetAlignAngle);
+        const mErr = shortestAngleDist(n.maskAngle, n.targetAlignAngle);
+        this.nodeWheelAligned[idx] = wErr <= wheelTol;
+        this.nodeMaskAligned[idx] = mErr <= maskTol;
+        const lockedNow = isPlaying && (this.puzzleSolved || (this.nodeWheelAligned[idx] && this.nodeMaskAligned[idx]));
+        this.nodeLockState[idx] = lockedNow;
+        if (lockedNow && !prevLocks[idx] && !this.puzzleSolved) {
+          newlyLockedNode = idx;
+          this.spawnRipple(idx);
+        }
+      });
+
+      this.aligned = isPlaying && (this.puzzleSolved || (this.nodeLockState[0] && this.nodeLockState[1]));
+      let justSolved = false;
+      if (this.aligned && !this.puzzleSolved) {
+        this.puzzleSolved = true;
+        justSolved = true;
+        // Smoothly snap both constellations & masks to exact perfection
+        this.alignAllNodes();
+        this.hubVel = 0;
+        this.nodes[0].wheelVel = 0;
+        this.nodes[0].maskVel = 0;
+        this.nodes[1].wheelVel = 0;
+        this.nodes[1].maskVel = 0;
+      }
 
       if (this.aligned) {
         this.alignmentPulse = Math.min(1, this.alignmentPulse + dt * 2.5);
+        this.portalProgress = Math.min(1, this.portalProgress + dt * 0.72);
       } else {
         this.alignmentPulse = Math.max(0, this.alignmentPulse - dt * 1.8);
+        this.portalProgress = Math.max(0, this.portalProgress - dt * 1.5);
       }
+
+      // Animate rising starlight sparks inside the Sky Portal
+      if (this.portalProgress > 0.02) {
+        for (let i = 0; i < this.portalSparks.length; i++) {
+          const sp = this.portalSparks[i];
+          sp.y += sp.speed * dt;
+          sp.a += dt * (sp.hue === 'gold' ? 0.9 : -0.75);
+          if (sp.y > 1) sp.y -= 1;
+        }
+      }
+
       const justAligned = this.aligned && !this.wasAligned;
       this.wasAligned = this.aligned;
 
@@ -812,7 +936,7 @@
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.needleAngle += diff * Math.min(1, dt * 6);
 
-      return { justAligned, detentCrossed };
+      return { justAligned, justSolved, newlyLockedNode, detentCrossed };
     }
 
     draw(ctx, time, lightMode, isPlaying = true) {
@@ -851,6 +975,122 @@
         this._drawInteractionOverlays(ctx, time);
       }
 
+      ctx.restore();
+    }
+
+    drawSkyPortal(ctx, width, height, time) {
+      if (this.portalProgress <= 0.01) return;
+      const p = this.portalProgress;
+      const ease = 1 - Math.pow(1 - p, 3);
+
+      const portalX = this.cx;
+      const portalY = Math.max(height * 0.145, this.cy - this.nodeRadius * 1.55);
+      const rx = Math.min(width * 0.24, this.nodeRadius * 1.38) * ease;
+      const ry = Math.max(24, rx * 0.36);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // 1. Vertical radiant ascension pillar from Central Drive Hub straight up into the Sky Portal
+      const beamHalfW = Math.max(18, this.hubRadius * 0.85) * ease;
+      const beamGrad = ctx.createLinearGradient(portalX, this.cy, portalX, portalY);
+      beamGrad.addColorStop(0, `rgba(110, 255, 245, ${0.42 * ease})`);
+      beamGrad.addColorStop(0.5, `rgba(255, 232, 168, ${0.28 * ease})`);
+      beamGrad.addColorStop(1, `rgba(148, 255, 250, ${0.52 * ease})`);
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(portalX - beamHalfW * 0.55, this.cy);
+      ctx.lineTo(portalX + beamHalfW * 0.55, this.cy);
+      ctx.lineTo(portalX + rx * 0.72, portalY);
+      ctx.lineTo(portalX - rx * 0.72, portalY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Secondary luminous upward light shaft shooting toward the ocean surface
+      const upperShaft = ctx.createLinearGradient(portalX, portalY, portalX, -20);
+      upperShaft.addColorStop(0, `rgba(170, 255, 250, ${0.56 * ease})`);
+      upperShaft.addColorStop(0.55, `rgba(92, 214, 242, ${0.22 * ease})`);
+      upperShaft.addColorStop(1, 'rgba(60, 180, 220, 0)');
+      ctx.fillStyle = upperShaft;
+      ctx.beginPath();
+      ctx.moveTo(portalX - rx * 0.86, portalY);
+      ctx.lineTo(portalX + rx * 0.86, portalY);
+      ctx.lineTo(portalX + rx * 1.45, -20);
+      ctx.lineTo(portalX - rx * 1.45, -20);
+      ctx.closePath();
+      ctx.fill();
+
+      // 2. Massive ambient portal halo glow
+      const halo = ctx.createRadialGradient(portalX, portalY, rx * 0.08, portalX, portalY, rx * 1.85);
+      halo.addColorStop(0, `rgba(255, 248, 214, ${0.68 * ease})`);
+      halo.addColorStop(0.28, `rgba(92, 248, 236, ${0.42 * ease})`);
+      halo.addColorStop(0.62, `rgba(38, 168, 214, ${0.18 * ease})`);
+      halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.ellipse(portalX, portalY, rx * 1.85, ry * 2.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+
+      // 3. Portal Aperture revealing the starry night sky inside
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(portalX, portalY, rx, ry, 0, 0, Math.PI * 2);
+      ctx.clip();
+
+      const skyGrad = ctx.createRadialGradient(portalX, portalY, 4, portalX, portalY, rx);
+      skyGrad.addColorStop(0, '#fff9e6');
+      skyGrad.addColorStop(0.26, '#5cf8ed');
+      skyGrad.addColorStop(0.62, '#114d7c');
+      skyGrad.addColorStop(1, '#071a38');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(portalX - rx, portalY - ry, rx * 2, ry * 2);
+
+      // Swirling starry constellation rings inside the open sky gate
+      for (let i = 0; i < 32; i++) {
+        const sp = this.portalSparks[i];
+        const sx = portalX + Math.cos(sp.a + time * 0.5) * (rx * 0.88 * sp.r);
+        const sy = portalY + Math.sin(sp.a + time * 0.5) * (ry * 0.85 * sp.r);
+        ctx.fillStyle = sp.hue === 'gold' ? 'rgba(255, 244, 198, 0.92)' : 'rgba(200, 255, 252, 0.92)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, sp.size * ease, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 4. Concentric golden & cyan rotating rune rings framing the portal lip
+      ctx.save();
+      ctx.translate(portalX, portalY);
+      ctx.strokeStyle = `rgba(255, 224, 148, ${0.88 * ease})`;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(110, 255, 246, ${0.78 * ease})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([12, 8]);
+      ctx.lineDashOffset = -time * 42;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx * 1.12, ry * 1.24, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Orbiting starlight nodes ascending from the central hub to the portal
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < this.portalSparks.length; i++) {
+        const sp = this.portalSparks[i];
+        const yPos = (this.cy - portalY) * (1 - sp.y);
+        const spreadX = (beamHalfW * 0.5 + rx * 0.72 * sp.y) * Math.sin(sp.a + sp.y * 4);
+        const alpha = Math.sin(sp.y * Math.PI) * 0.9 * ease;
+        ctx.fillStyle = sp.hue === 'gold'
+          ? `rgba(255, 228, 152, ${alpha})`
+          : `rgba(110, 255, 248, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(spreadX, yPos, sp.size * (0.7 + sp.y * 0.5), 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -1634,7 +1874,8 @@
 
       ctx.save();
       ctx.font = `600 ${fontSize}px "JetBrains Mono", monospace`;
-      const text = `NODE ${node.symbol} · ${node.title}`;
+      const locked = this.nodeLockState[node.id === 'alpha' ? 0 : 1];
+      const text = locked ? `✓ ${node.symbol} · ${node.id === 'alpha' ? 'ORION' : 'LYRA'} LOCKED` : `NODE ${node.symbol} · ${node.title}`;
       const w = ctx.measureText(text).width + padX * 2 + 12;
       const h = fontSize + 10;
 

@@ -132,19 +132,33 @@
       </div>
       <div class="hull-bar-wrap">
         <div class="hull-bar-meta">
-          <span>Hull Integrity</span>
-          <span id="hullValue">98%</span>
+          <span>Chamber Pressure</span>
+          <span id="hullValue">STABLE · 100%</span>
         </div>
         <div class="hull-bar-track">
-          <div class="hull-bar-fill" id="hullBarFill" style="width: 98%;"></div>
+          <div class="hull-bar-fill" id="hullBarFill" style="width: 100%;"></div>
         </div>
       </div>
     </aside>
 
-    <!-- Top Center: Subtle Location Banner -->
-    <div class="hud-location">
-      <span class="loc-dot"></span>
-      <span>ABYSSAL TRENCH SANCTUM</span>
+    <!-- Top Center: Level 1 Objective Banner -->
+    <div class="hud-objective" id="levelObjective">
+      <div class="obj-title-row">
+        <span class="loc-dot"></span>
+        <span class="obj-title">LEVEL I · MERIDIAN GATE</span>
+        <span class="obj-pct" id="objPct">0%</span>
+      </div>
+      <div class="obj-chips">
+        <span class="obj-chip alpha" id="chipAlpha" title="Rotate Node α so ORION faces the central bridge inside the aperture">
+          <span class="chip-mark" id="chipAlphaMark">☉</span> ORION · α
+        </span>
+        <span class="obj-chip beta" id="chipBeta" title="Rotate Node β so LYRA faces the central bridge inside the aperture">
+          <span class="chip-mark" id="chipBetaMark">☾</span> LYRA · β
+        </span>
+      </div>
+      <div class="obj-progress-track">
+        <div class="obj-progress-fill" id="objProgressFill" style="width: 0%;"></div>
+      </div>
     </div>
 
     <!-- Top Right: Action Cluster -->
@@ -256,6 +270,38 @@
 
     <!-- Alignment Lock Notification Toast -->
     <div id="statusToast" class="status-toast" role="status" aria-live="polite"></div>
+
+    <!-- Level I Complete Success Overlay -->
+    <div id="levelCompleteOverlay" class="level-complete-overlay" aria-hidden="true">
+      <div class="complete-card">
+        <div class="complete-badge">
+          <span class="pulse-dot"></span>
+          <span>LEVEL I COMPLETE</span>
+        </div>
+        <h2 class="complete-title">Meridian Gate Opened</h2>
+        <p class="complete-desc">
+          Both star-wheel constellations aligned in harmony. The glowing sky portal now bridges the abyss to the stars above.
+        </p>
+        <div class="complete-stats">
+          <div class="cstat">
+            <span class="cstat-label">Time</span>
+            <span class="cstat-value" id="completeTime">00:00</span>
+          </div>
+          <div class="cstat">
+            <span class="cstat-label">Constellations</span>
+            <span class="cstat-value cyan">ORION · LYRA</span>
+          </div>
+          <div class="cstat">
+            <span class="cstat-label">Sky Portal</span>
+            <span class="cstat-value gold">ACTIVE</span>
+          </div>
+        </div>
+        <div class="complete-actions">
+          <button id="replayLevelBtn" class="complete-btn primary" type="button">Replay Level</button>
+          <button id="inspectPortalBtn" class="complete-btn secondary" type="button">Inspect Portal</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Scripts (classic deferred order so file:// and http:// both work cleanly) -->

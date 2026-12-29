@@ -159,23 +159,23 @@
       const w = this.width;
       const h = this.height;
 
-      // Deep ocean vertical gradient
+      // Gentle luminous ocean gradient (no crushing dark depth dropoff in Level 1)
       const bg = ctx.createLinearGradient(0, 0, 0, h);
       if (lightMode === 'biolume') {
-        bg.addColorStop(0, '#042230');
-        bg.addColorStop(0.28, '#031724');
-        bg.addColorStop(0.68, '#020c16');
-        bg.addColorStop(1, '#010509');
+        bg.addColorStop(0, '#0c3e52');
+        bg.addColorStop(0.35, '#082c3d');
+        bg.addColorStop(0.75, '#062130');
+        bg.addColorStop(1, '#051a27');
       } else if (lightMode === 'flood') {
-        bg.addColorStop(0, '#093044');
-        bg.addColorStop(0.32, '#062030');
-        bg.addColorStop(0.72, '#03111c');
-        bg.addColorStop(1, '#01070d');
+        bg.addColorStop(0, '#124f68');
+        bg.addColorStop(0.38, '#0c394d');
+        bg.addColorStop(0.76, '#08293a');
+        bg.addColorStop(1, '#06202e');
       } else {
-        bg.addColorStop(0, '#052233');
-        bg.addColorStop(0.24, '#031523');
-        bg.addColorStop(0.62, '#020c16');
-        bg.addColorStop(1, '#010409');
+        bg.addColorStop(0, '#0b3a4f');
+        bg.addColorStop(0.35, '#082a3b');
+        bg.addColorStop(0.74, '#061f2e');
+        bg.addColorStop(1, '#051926');
       }
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);

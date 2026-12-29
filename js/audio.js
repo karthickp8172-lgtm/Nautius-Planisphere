@@ -289,6 +289,68 @@
         osc.stop(now + i * 0.07 + 2.3);
       });
     }
+
+    playNodeLock(pitchScale = 1) {
+      if (!this.enabled || this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const freqs = [392 * pitchScale, 587.33 * pitchScale];
+      freqs.forEach((f, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = idx === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(f, now + idx * 0.06);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.06);
+        gain.gain.linearRampToValueAtTime(0.085, now + idx * 0.06 + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.06 + 0.95);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(now + idx * 0.06);
+        osc.stop(now + idx * 0.06 + 1.0);
+      });
+    }
+
+    playPortalActivated() {
+      if (!this.enabled || this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      // Ascending celestial sky-portal fanfare (D major 9th shimmer)
+      const notes = [293.66, 369.99, 440.0, 587.33, 659.25, 739.99, 880.0, 1174.66];
+      notes.forEach((f, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = i < 3 ? 'triangle' : 'sine';
+        const t0 = now + i * 0.085;
+        osc.frequency.setValueAtTime(f, t0);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(i < 4 ? 0.095 : 0.07, t0 + 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 3.4);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(t0);
+        osc.stop(t0 + 3.5);
+      });
+
+      // Soft airy portal shimmer wash
+      const dur = 2.6;
+      const buffer = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * dur), this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(420, now);
+      filter.frequency.exponentialRampToValueAtTime(1900, now + dur);
+      filter.Q.value = 1.6;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.09, now + 0.45);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(filter);
+      filter.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+      src.stop(now + dur + 0.05);
+    }
   }
 
   ns.AbyssalAudio = AbyssalAudio;

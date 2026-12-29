@@ -34,6 +34,8 @@
       this.depth = 4218;
       this.displayDepth = 4218;
       this.toastTimer = null;
+      this.completeTimer = null;
+      this.levelStartTime = 0;
       this.keys = new Set();
 
       // Subsystems
@@ -66,6 +68,16 @@
         menuBtn: document.getElementById('menuBtn'),
         clutchToggleBtn: document.getElementById('clutchToggleBtn'),
         layerToggleBtn: document.getElementById('layerToggleBtn'),
+        objPct: document.getElementById('objPct'),
+        objProgressFill: document.getElementById('objProgressFill'),
+        chipAlpha: document.getElementById('chipAlpha'),
+        chipAlphaMark: document.getElementById('chipAlphaMark'),
+        chipBeta: document.getElementById('chipBeta'),
+        chipBetaMark: document.getElementById('chipBetaMark'),
+        levelCompleteOverlay: document.getElementById('levelCompleteOverlay'),
+        completeTime: document.getElementById('completeTime'),
+        replayLevelBtn: document.getElementById('replayLevelBtn'),
+        inspectPortalBtn: document.getElementById('inspectPortalBtn'),
         alphaCtrl: document.querySelector('.ring-control.node-alpha'),
         hubCtrl: document.querySelector('.ring-control.hub-drive'),
         betaCtrl: document.querySelector('.ring-control.node-beta'),
@@ -152,6 +164,12 @@
       }
       if (this.els.layerToggleBtn) {
         this.els.layerToggleBtn.addEventListener('click', () => this._toggleLayer());
+      }
+      if (this.els.replayLevelBtn) {
+        this.els.replayLevelBtn.addEventListener('click', () => this.restartLevel1());
+      }
+      if (this.els.inspectPortalBtn) {
+        this.els.inspectPortalBtn.addEventListener('click', () => this.hideLevelComplete());
       }
 
       // Ballast trim slider
@@ -342,6 +360,11 @@
       this.mode = 'playing';
       this.targetZoom = 1.0;
 
+      // Initialize Level 1 playable constellation puzzle (Split drive, scrambled start)
+      this.planisphere.resetLevel1Puzzle();
+      this.levelStartTime = this.time;
+      this.hideLevelComplete();
+
       this.els.body.classList.remove('mode-title');
       this.els.body.classList.add('mode-playing');
       this.els.gameHud.setAttribute('aria-hidden', 'false');
@@ -357,10 +380,39 @@
         this.audio.playBallastVent();
       }, 280);
 
-      this.showToast('Dual-Node Planisphere Online · Drag Nodes or Hub');
+      this.showToast('Level I · Align ORION (α) and LYRA (β) inside the apertures');
+    }
+
+    restartLevel1() {
+      clearTimeout(this.completeTimer);
+      this.hideLevelComplete();
+      this.planisphere.resetLevel1Puzzle();
+      this.levelStartTime = this.time;
+      this._syncClutchUI();
+      this._syncLayerUI();
+      this.planisphere.triggerVent(this.particles);
+      this.audio.playSonarPing(0.85);
+      this.showToast('Level I Reset · Align ORION (α) and LYRA (β)');
+    }
+
+    showLevelComplete(elapsedSec) {
+      if (!this.els.levelCompleteOverlay) return;
+      const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+      const secs = String(Math.floor(elapsedSec % 60)).padStart(2, '0');
+      if (this.els.completeTime) this.els.completeTime.textContent = `${mins}:${secs}`;
+      this.els.levelCompleteOverlay.classList.add('visible');
+      this.els.levelCompleteOverlay.setAttribute('aria-hidden', 'false');
+    }
+
+    hideLevelComplete() {
+      if (!this.els.levelCompleteOverlay) return;
+      this.els.levelCompleteOverlay.classList.remove('visible');
+      this.els.levelCompleteOverlay.setAttribute('aria-hidden', 'true');
     }
 
     returnToTitle() {
+      clearTimeout(this.completeTimer);
+      this.hideLevelComplete();
       this.mode = 'title';
       this.targetZoom = 0.94;
       this.planisphere.pointerUp();
@@ -457,11 +509,32 @@
         this.audio.playGearTick(pState.detentCrossed === 0 ? 0.88 : 1.12);
       }
 
-      if (pState.justAligned) {
-        this.audio.playAlignmentChime();
+      if (pState.newlyLockedNode !== null && this.mode === 'playing') {
+        this.audio.playNodeLock(pState.newlyLockedNode === 0 ? 1.0 : 1.26);
+        this.particles.spawnBubbleBurst(
+          this.planisphere.nodes[pState.newlyLockedNode].x,
+          this.planisphere.nodes[pState.newlyLockedNode].y,
+          14, 48, 1.1
+        );
+        this.showToast(pState.newlyLockedNode === 0 ? 'ORION (α) Locked!' : 'LYRA (β) Locked!');
+      }
+
+      if (pState.justSolved) {
+        const elapsed = Math.max(0, this.time - this.levelStartTime);
+        this.audio.playPortalActivated();
         this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
+        setTimeout(() => {
+          this.particles.triggerSonarWave(this.planisphere.cx, this.planisphere.cy);
+        }, 420);
         this.planisphere.triggerVent(this.particles);
-        this.showToast('Dual-Node Harmonic Sync Achieved');
+        this.particles.spawnBubbleBurst(this.planisphere.cx, this.planisphere.cy - 40, 26, 95, 1.5);
+        this.showToast('Sky Portal Activated!');
+        clearTimeout(this.completeTimer);
+        this.completeTimer = setTimeout(() => {
+          if (this.mode === 'playing' && this.planisphere.puzzleSolved) {
+            this.showLevelComplete(elapsed);
+          }
+        }, 1450);
       }
 
       // Live HUD Telemetry
@@ -477,8 +550,17 @@
         if (this.els.hubCtrl) this.els.hubCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'hub');
         if (this.els.betaCtrl) this.els.betaCtrl.classList.toggle('is-active', this.planisphere.selectedTarget === 'beta');
 
+        // Update Level 1 objective HUD chips & progress bar
+        const pz = this.planisphere.getPuzzleStatus();
+        if (this.els.objPct) this.els.objPct.textContent = `${pz.progressPct}%`;
+        if (this.els.objProgressFill) this.els.objProgressFill.style.width = `${pz.progressPct}%`;
+        if (this.els.chipAlpha) this.els.chipAlpha.classList.toggle('locked', pz.alpha.locked);
+        if (this.els.chipAlphaMark) this.els.chipAlphaMark.textContent = pz.alpha.locked ? '✓' : '☉';
+        if (this.els.chipBeta) this.els.chipBeta.classList.toggle('locked', pz.beta.locked);
+        if (this.els.chipBetaMark) this.els.chipBetaMark.textContent = pz.beta.locked ? '✓' : '☾';
+
         if (this.planisphere.aligned) {
-          this.els.zoneStatus.textContent = 'SYNCED';
+          this.els.zoneStatus.textContent = 'PORTAL';
           this.els.zoneStatus.classList.add('aligned');
         } else {
           this.els.zoneStatus.textContent = this.planisphere.ventTimer > 0 ? 'VENTING' : this.planisphere.coupled ? 'COUPLED' : 'SPLIT';
@@ -502,6 +584,11 @@
 
       // HERO CENTERPIECE: Two-Node Star-Wheel Planisphere & Central Rotation Mechanism
       this.planisphere.draw(ctx, this.time, this.lightMode, this.mode === 'playing');
+
+      // LEVEL 1 REWARD: Glowing Sky Portal ascending above the central hub once solved
+      if (this.mode === 'playing') {
+        this.planisphere.drawSkyPortal(ctx, this.width, this.height, this.time);
+      }
 
       this.particles.drawSonarWaves(ctx);
       this.env.drawForegroundTrench(ctx, this.time, px, py);
